@@ -1,49 +1,57 @@
 // @ts-nocheck
-import React, { useState, useRef } from 'react';
+import { useRouter } from "expo-router";
+import React, { useRef, useState } from "react";
 import {
-  View,
-  Text,
   Image,
-  ScrollView,
-  StyleSheet,
   KeyboardAvoidingView,
   Platform,
-} from 'react-native';
-import { useRouter } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { authApi } from '../../../components/src/api/auth';
-import { FormInput, PrimaryButton, LinkButton, Icon, Alert } from '../../../components/src/ui';
-import { colors, spacing, radius } from '../../../components/src/theme';
-import { BAKER_BASE64 } from '../../../assets/images/bakerBase64';
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { BAKER_BASE64 } from "../../../assets/images/bakerBase64";
+import { useAuth } from "../../../components/src/context/AuthContext";
+import { colors, radius, spacing } from "../../../components/src/theme";
+import {
+  Alert,
+  FormInput,
+  Icon,
+  LinkButton,
+  PrimaryButton,
+} from "../../../components/src/ui";
 
 export default function LoginScreen() {
   const router = useRouter();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const { login } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [errors, setErrors] = useState({});
-  const [apiError, setApiError] = useState('');
+  const [apiError, setApiError] = useState("");
   const [loading, setLoading] = useState(false);
 
   const passwordRef = useRef(null);
 
   const validate = () => {
     const e = {};
-    if (!email || !/\S+@\S+\.\S+/.test(email)) e.email = 'Please enter a valid email address.';
-    if (!password) e.password = 'Password is required.';
+    if (!email || !/\S+@\S+\.\S+/.test(email))
+      e.email = "Please enter a valid email address.";
+    if (!password) e.password = "Password is required.";
     return e;
   };
 
   const handleSubmit = async () => {
-    setApiError('');
+    setApiError("");
     const errs = validate();
-    if (Object.keys(errs).length) { setErrors(errs); return; }
+    if (Object.keys(errs).length) {
+      setErrors(errs);
+      return;
+    }
     setErrors({});
     setLoading(true);
     try {
-      const data = await authApi.login(email, password);
-      await AsyncStorage.setItem('accessToken', data.accessToken);
-      await AsyncStorage.setItem('refreshToken', data.refreshToken);
-      router.replace('/(tabs)');
+      await login(email, password);
+      router.replace("/dashboard");
     } catch (err) {
       setApiError(err.message);
     } finally {
@@ -54,7 +62,7 @@ export default function LoginScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <ScrollView
         contentContainerStyle={styles.scroll}
@@ -81,7 +89,10 @@ export default function LoginScreen() {
             label="Email"
             placeholder="Email"
             value={email}
-            onChangeText={(v) => { setEmail(v); setErrors((p) => ({ ...p, email: '' })); }}
+            onChangeText={(v) => {
+              setEmail(v);
+              setErrors((p) => ({ ...p, email: "" }));
+            }}
             icon={Icon.Mail}
             error={errors.email}
             keyboardType="email-address"
@@ -95,7 +106,10 @@ export default function LoginScreen() {
             label="Password"
             placeholder="Password"
             value={password}
-            onChangeText={(v) => { setPassword(v); setErrors((p) => ({ ...p, password: '' })); }}
+            onChangeText={(v) => {
+              setPassword(v);
+              setErrors((p) => ({ ...p, password: "" }));
+            }}
             icon={Icon.Lock}
             error={errors.password}
             secureTextEntry
@@ -105,7 +119,7 @@ export default function LoginScreen() {
           />
 
           <View style={styles.forgotRow}>
-            <LinkButton onPress={() => router.push('/auth/forgot-password')}>
+            <LinkButton onPress={() => router.push("/auth/forgot-password")}>
               Forgot Password?
             </LinkButton>
           </View>
@@ -115,8 +129,10 @@ export default function LoginScreen() {
           </PrimaryButton>
 
           <Text style={styles.footerText}>
-            Don't have an account?{' '}
-            <LinkButton onPress={() => router.push('/auth/signup')}>Register</LinkButton>
+            Dont have an account?{" "}
+            <LinkButton onPress={() => router.push("/auth/signup")}>
+              Register
+            </LinkButton>
           </Text>
         </View>
       </ScrollView>
@@ -132,30 +148,30 @@ const styles = StyleSheet.create({
   scroll: {
     flexGrow: 1,
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xl,
+    paddingVertical: spacing.xl,
+    justifyContent: "center",
   },
   header: {
-    alignItems: 'center',
-    paddingTop: 56,
+    alignItems: "center",
     paddingBottom: spacing.lg,
   },
   brandTitle: {
     fontSize: 30,
-    fontWeight: '800',
+    fontWeight: "800",
     color: colors.brandDark,
-    fontStyle: 'italic',
+    fontStyle: "italic",
     letterSpacing: 1,
     marginBottom: spacing.md,
-    fontFamily: 'serif',
+    fontFamily: "serif",
   },
   bakerWrapper: {
     width: 140,
     height: 140,
     borderRadius: 70,
     backgroundColor: colors.brandLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
   },
   bakerImage: {
     width: 130,
@@ -165,19 +181,19 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     borderRadius: radius.xl,
     padding: spacing.lg,
-    shadowColor: '#8B5E3C',
+    shadowColor: "#8B5E3C",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
     shadowRadius: 16,
     elevation: 4,
   },
   forgotRow: {
-    alignItems: 'flex-end',
+    alignItems: "flex-end",
     marginTop: -8,
     marginBottom: 16,
   },
   footerText: {
-    textAlign: 'center',
+    textAlign: "center",
     fontSize: 14,
     color: colors.textMuted,
     marginTop: 20,

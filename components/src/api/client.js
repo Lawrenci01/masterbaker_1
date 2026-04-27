@@ -1,0 +1,57 @@
+// @ts-nocheck
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+export const BASE_URL = 'https://baker-lsm.onrender.com';
+
+// ── Core fetch wrapper ────────────────────────────────────────────────────────
+const request = async (endpoint, options = {}, retry = true) => {
+  const accessToken = await AsyncStorage.getItem('accessToken');
+
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    ...options.headers,
+  };
+
+  const res = await fetch(`${BASE_URL}${endpoint}`, { ...options, headers });
+
+  // Token expired — try refresh once
+  if (res.status === 401 && retry) {
+    const refreshed = await attemptRefresh();
+    if (refreshed) return request(endpoint, options, false);
+    // Refresh failed — caller should redirect to login
+    throw new Error('SESSION_EXPIRED');
+  }
+
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Something went wrong.');
+  return data;
+};
+
+// ── Attempt silent token refresh ──────────────────────────────────────────────
+const attemptRefresh = async () => {
+  try {
+    const refreshToken = await AsyncStorage.getItem('refreshToken');
+    if (!refreshToken) return false;
+
+    const res = await fetch(`${BASE_URL}/api/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    });
+
+    if (!res.ok) return false;
+    const data = await res.json();
+
+    await AsyncStorage.setItem('accessToken', data.accessToken);
+    if (data.refreshToken) await AsyncStorage.setItem('refreshToken', data.refreshToken);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const get  = (endpoint)         => request(endpoint, { method: 'GET' });
+export const post = (endpoint, body)   => request(endpoint, { method: 'POST',  body: JSON.stringify(body) });
+export const put  = (endpoint, body)   => request(endpoint, { method: 'PUT',   body: JSON.stringify(body) });
+export const del  = (endpoint)         => request(endpoint, { method: 'DELETE' });
