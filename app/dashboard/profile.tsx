@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,120 +7,250 @@ import {
   StyleSheet,
   Alert,
   ActivityIndicator,
+  Image,
+  ScrollView,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../../components/src/context/AuthContext';
+import { achievementsApi } from '../../components/src/api/progress';
 import { colors, spacing, radius } from '../../components/src/theme';
+
+const LOCAL_ACHIEVEMENTS_KEY = 'userAchievements';
+
+const IMG = {
+  baker: require('../../assets/images/baker.png'),
+  gameCtrl: require('../../assets/images/game-controller.png'),
+};
+
+function BottomNav({ router, activeTab }) {
+  const { profileImage } = useAuth();
+  return (
+    <View style={styles.bottomNav}>
+      <TouchableOpacity
+        style={[styles.navItem, activeTab === 'games' && styles.navActive]}
+        onPress={() => router.push('/dashboard/game-activities')}
+      >
+        <Image source={IMG.gameCtrl} style={styles.navGameImg} resizeMode="contain" />
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[styles.navItem, activeTab === 'leaderboard' && styles.navActive]}
+        onPress={() => router.push('/dashboard/leaderboard')}
+      >
+        <MaterialCommunityIcons name="podium" size={28} color={colors.brandDark} />
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[styles.navItem, activeTab === 'profile' && styles.navActive]}
+        onPress={() => router.push('/dashboard/profile')}
+      >
+        {profileImage ? (
+          <View style={styles.navAvatarWrap}>
+            <Image source={{ uri: profileImage }} style={styles.navAvatarImg} />
+          </View>
+        ) : (
+          <Ionicons name="person-circle" size={32} color={colors.brandDark} />
+        )}
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+const FALLBACK_ACHIEVEMENTS = [
+  { id: 1, title: 'Number 1 Chef', desc: 'Reach rank #1' },
+  { id: 2, title: 'Ingredient Master', desc: 'Finish a round with 100% accuracy' },
+  { id: 3, title: 'Eagle Eyes', desc: 'Find all differences quickly' },
+  { id: 4, title: 'Time Dominator', desc: 'Win all 3 games in time attack' },
+  { id: 5, title: 'Speed Baker', desc: 'Complete a lesson in under 5 minutes' },
+  { id: 6, title: 'Perfect Score', desc: 'Score 100% on any quiz' },
+  { id: 7, title: 'First Bite', desc: 'Complete your very first lesson' },
+  { id: 8, title: 'Streak Master', desc: 'Log in 7 days in a row' },
+];
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { user, logout } = useAuth();
+  const { user, logout, profileImage, updateProfileImage } = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
+  const [achievements, setAchievements] = useState(FALLBACK_ACHIEVEMENTS);
+  const [loadingAch, setLoadingAch] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
-  const displayName =
-    user?.firstname  ||
-    user?.firstName  ||
-    user?.first_name ||
-    user?.name?.split(' ')[0] ||
-    user?.username   ||
-    user?.email?.split('@')[0] ||
-    'Chef';
+  useEffect(() => {
+    setLoadingAch(true);
+    const loadAchievements = async () => {
+      try {
+        const [apiRes, localStored] = await Promise.allSettled([
+          achievementsApi.getMine(),
+          AsyncStorage.getItem(LOCAL_ACHIEVEMENTS_KEY),
+        ]);
+
+        const apiList = apiRes.status === 'fulfilled'
+          ? (Array.isArray(apiRes.value) ? apiRes.value : (apiRes.value?.data ?? []))
+          : [];
+
+        const localList = localStored.status === 'fulfilled' && localStored.value
+          ? JSON.parse(localStored.value)
+          : [];
+
+        const merged = [...apiList];
+        for (const local of localList) {
+          if (!merged.find((a) => a.id === local.id)) {
+            merged.push(local);
+          }
+        }
+
+        if (merged.length > 0) setAchievements(merged);
+      } catch {
+        // keep fallback
+      } finally {
+        setLoadingAch(false);
+      }
+    };
+    loadAchievements();
+  }, []);
+
+  const pickImage = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 1,
+    });
+
+    if (!result.canceled) {
+      updateProfileImage(result.assets[0].uri);
+    }
+  };
 
   const fullName =
-    (user?.firstname && user?.lastname)
-      ? `${user.firstname} ${user.lastname}`
-      : (user?.firstName && user?.lastName)
-        ? `${user.firstName} ${user.lastName}`
-        : user?.name || displayName;
+    user?.name ||
+    ((user?.firstname || user?.firstName) 
+      ? `${user?.firstname ?? user?.firstName} ${user?.lastname ?? user?.lastName ?? ''}`.trim()
+      : user?.username || 'Chef');
 
   const handleLogout = () => {
-    Alert.alert(
-      'Log out',
-      'Are you sure you want to log out?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Log out',
-          style: 'destructive',
-          onPress: async () => {
-            setLoggingOut(true);
-            await logout();
-            router.replace('/auth/login');
-          },
+    Alert.alert('Log out', 'Are you sure you want to log out?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Log out',
+        style: 'destructive',
+        onPress: async () => {
+          setLoggingOut(true);
+          await logout();
+          router.replace('/auth/login');
         },
-      ]
-    );
+      },
+    ]);
   };
+
+  const visibleAchievements = expanded ? achievements : achievements.slice(0, 4);
 
   return (
     <SafeAreaView style={styles.safe}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.headerBtn} onPress={() => router.back()}>
-          <Text style={styles.headerIcon}>←</Text>
+        <TouchableOpacity 
+          style={styles.headerBtn} 
+          onPress={() => expanded ? setExpanded(false) : router.back()}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <Ionicons name="chevron-back" size={28} color={colors.brandDark} />
         </TouchableOpacity>
-        <Text style={styles.brand}>MasterBakes</Text>
-        <View style={styles.headerBtn} />
+        <Text style={styles.brand}>MasterBaker</Text>
+        <TouchableOpacity 
+          style={styles.headerBtn}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          onPress={() => router.push('/dashboard/settings')}
+        >
+          <Ionicons name="settings-outline" size={24} color={colors.brandDark} />
+        </TouchableOpacity>
       </View>
 
-      <View style={styles.content}>
-        {/* Avatar */}
-        <View style={styles.avatarCircle}>
-          <Text style={styles.avatarEmoji}>👤</Text>
-        </View>
-
-        <Text style={styles.fullName}>{fullName}</Text>
-        {user?.email && (
-          <Text style={styles.email}>{user.email}</Text>
-        )}
-        {user?.role && (
-          <View style={styles.roleBadge}>
-            <Text style={styles.roleText}>{user.role}</Text>
+      <ScrollView 
+        style={styles.scroll} 
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Profile Card — Hidden when expanded */}
+        {!expanded && (
+          <View style={styles.profileCard}>
+            <View style={styles.profileMain}>
+              <TouchableOpacity onPress={pickImage} style={styles.avatarWrap}>
+                {profileImage ? (
+                  <Image source={{ uri: profileImage }} style={styles.avatarFull} />
+                ) : (
+                  <Image source={IMG.baker} style={styles.avatarImg} resizeMode="contain" />
+                )}
+              </TouchableOpacity>
+              <View style={styles.profileInfo}>
+                <Text style={styles.profileName} numberOfLines={1}>{fullName}</Text>
+                <TouchableOpacity style={styles.editBtn} onPress={pickImage}>
+                  <Ionicons name="pencil" size={14} color={colors.brand} />
+                  <Text style={styles.editBtnText}>Edit Profile</Text>
+                </TouchableOpacity>
+                <View style={styles.badgeRow}>
+                  <View style={styles.badgePill}><Text style={styles.badgeText}>BDG</Text></View>
+                  <View style={styles.badgePill}><Text style={styles.badgeText}>BDG</Text></View>
+                </View>
+              </View>
+            </View>
           </View>
         )}
 
-        {/* Info cards */}
-        <View style={styles.infoCard}>
-          <Row label="Name"  value={fullName} />
-          <Row label="Email" value={user?.email || '—'} />
-          <Row label="Role"  value={user?.role  || '—'} last={!user?.grade_level && !user?.section} />
-          {user?.grade_level && (
-            <Row label="Grade"   value={user.grade_level} last={!user?.section} />
+        {/* Achievements Card */}
+        <View style={[styles.achievementsCard, expanded && styles.achievementsCardExpanded]}>
+          <Text style={styles.sectionTitle}>Achievements</Text>
+          {loadingAch ? (
+            <ActivityIndicator color={colors.brand} style={{ marginVertical: 20 }} />
+          ) : (
+            visibleAchievements.map((ach) => (
+              <View key={ach.id} style={styles.achRow}>
+                <View style={styles.achIconWrap}>
+                  <Ionicons name="alert" size={22} color={colors.white} />
+                </View>
+                <View style={styles.achInfo}>
+                  <Text style={styles.achTitle}>{ach.title || ach.name}</Text>
+                  <Text style={styles.achDesc}>{ach.desc || ach.description}</Text>
+                </View>
+              </View>
+            ))
           )}
-          {user?.section && (
-            <Row label="Section" value={user.section} last />
+          {!expanded && achievements.length > 4 && (
+            <TouchableOpacity style={styles.seeMoreBtn} onPress={() => setExpanded(true)}>
+              <Text style={styles.seeMoreText}>See More...</Text>
+            </TouchableOpacity>
           )}
         </View>
 
-        {/* Logout */}
-        <TouchableOpacity
-          style={styles.logoutBtn}
-          activeOpacity={0.82}
-          onPress={handleLogout}
-          disabled={loggingOut}
-        >
-          {loggingOut
-            ? <ActivityIndicator color={colors.white} />
-            : <Text style={styles.logoutText}>Log out</Text>
-          }
-        </TouchableOpacity>
-      </View>
-    </SafeAreaView>
-  );
-}
+        {/* Logout Button — Hidden when expanded */}
+        {!expanded && (
+          <TouchableOpacity
+            style={styles.logoutBtn}
+            activeOpacity={0.82}
+            onPress={handleLogout}
+            disabled={loggingOut}
+          >
+            {loggingOut
+              ? <ActivityIndicator color={colors.white} />
+              : <Text style={styles.logoutText}>Log out</Text>
+            }
+          </TouchableOpacity>
+        )}
+      </ScrollView>
 
-function Row({ label, value, last }) {
-  return (
-    <View style={[styles.row, !last && styles.rowBorder]}>
-      <Text style={styles.rowLabel}>{label}</Text>
-      <Text style={styles.rowValue}>{value}</Text>
-    </View>
+      <BottomNav router={router} activeTab="profile" />
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
+  scroll: { flex: 1 },
+  scrollContent: { padding: spacing.md, paddingBottom: spacing.xl, gap: 20 },
 
   header: {
     flexDirection: 'row',
@@ -132,116 +262,162 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   headerBtn: { width: 36, alignItems: 'center' },
-  headerIcon: { fontSize: 20, color: colors.brandDark },
   brand: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '800',
     fontStyle: 'italic',
     color: colors.brandDark,
     fontFamily: 'serif',
   },
 
-  content: {
-    flex: 1,
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
+  // Profile Card
+  profileCard: {
+    backgroundColor: colors.white,
+    borderRadius: radius.xl,
+    padding: spacing.lg,
+    shadowColor: colors.brandDark,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
   },
-
-  avatarCircle: {
+  profileMain: { flexDirection: 'row', alignItems: 'center', gap: 20 },
+  avatarWrap: {
     width: 90,
     height: 90,
     borderRadius: 45,
-    backgroundColor: colors.brandLight,
-    borderWidth: 2,
-    borderColor: colors.border,
+    backgroundColor: '#F5E6D8',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: spacing.md,
-  },
-  avatarEmoji: { fontSize: 44 },
-
-  fullName: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: colors.text,
-    fontFamily: 'serif',
-    marginBottom: 4,
-  },
-  email: {
-    fontSize: 14,
-    color: colors.textMuted,
-    marginBottom: spacing.sm,
-  },
-  roleBadge: {
-    backgroundColor: colors.brandLight,
-    borderRadius: radius.full,
-    paddingHorizontal: 14,
-    paddingVertical: 4,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: spacing.lg,
-  },
-  roleText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.brandDark,
-    textTransform: 'capitalize',
-  },
-
-  infoCard: {
-    width: '100%',
-    backgroundColor: colors.white,
-    borderRadius: radius.xl,
+    overflow: 'hidden',
     borderWidth: 1.5,
     borderColor: colors.border,
-    padding: spacing.md,
-    marginBottom: spacing.lg,
-    shadowColor: colors.brandDark,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 2,
   },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 12,
-  },
-  rowBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  rowLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.textMuted,
-  },
-  rowValue: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.text,
-    maxWidth: '65%',
-    textAlign: 'right',
-  },
-
-  logoutBtn: {
-    width: '100%',
-    backgroundColor: colors.error,
-    borderRadius: radius.full,
-    height: 52,
+  avatarImg: { width: '80%', height: '80%' },
+  avatarFull: { width: '100%', height: '100%' },
+  profileInfo: { flex: 1, gap: 6 },
+  profileName: { fontSize: 22, fontWeight: '800', color: colors.text, fontFamily: 'serif' },
+  editBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  editBtnText: { fontSize: 14, color: colors.brand, fontWeight: '600' },
+  badgeRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  badgePill: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#8B5E3C',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: colors.error,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.25,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  badgeText: { fontSize: 10, color: colors.white, fontWeight: '900' },
+
+  // Achievements Card
+  achievementsCard: {
+    backgroundColor: colors.white,
+    borderRadius: radius.xl,
+    padding: spacing.lg,
+    shadowColor: colors.brandDark,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  achievementsCardExpanded: {
+    minHeight: '100%',
+    paddingTop: spacing.xl,
+  },
+  sectionTitle: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: colors.text,
+    textAlign: 'center',
+    marginBottom: 20,
+    fontFamily: 'serif',
+  },
+  achRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F5EDE0',
+    borderRadius: radius.xl,
+    padding: 14,
+    marginBottom: 12,
+    gap: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(139,94,60,0.1)',
+  },
+  achIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#8B5E3C',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  achInfo: { flex: 1 },
+  achTitle: { fontSize: 16, fontWeight: '800', color: colors.text, marginBottom: 2 },
+  achDesc: { fontSize: 13, color: colors.textMuted, lineHeight: 18 },
+  seeMoreBtn: {
+    backgroundColor: colors.brand,
+    borderRadius: radius.full,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginTop: 10,
+    shadowColor: colors.brand,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
     shadowRadius: 6,
     elevation: 3,
   },
-  logoutText: {
-    color: colors.white,
-    fontSize: 16,
-    fontWeight: '700',
+  seeMoreText: { color: colors.white, fontWeight: '800', fontSize: 16 },
+
+  logoutBtn: {
+    backgroundColor: '#E05252',
+    borderRadius: radius.full,
+    height: 56,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 10,
+    shadowColor: '#E05252',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  logoutText: { color: colors.white, fontSize: 17, fontWeight: '800' },
+
+  // Bottom Nav
+  bottomNav: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    backgroundColor: colors.bg,
+  },
+  navItem: {
+    width: 56,
+    height: 56,
+    borderRadius: radius.md,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  navActive: { backgroundColor: colors.brandLight },
+  navGameImg: { width: 44, height: 44 },
+  navAvatarWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderColor: colors.brand,
+  },
+  navAvatarImg: {
+    width: '100%',
+    height: '100%',
   },
 });

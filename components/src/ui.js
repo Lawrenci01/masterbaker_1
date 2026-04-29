@@ -8,21 +8,20 @@ import {
   ActivityIndicator,
   StyleSheet,
 } from 'react-native';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, radius, spacing } from './theme';
 
-// ─── Icons (SVG-like via Unicode / simple shapes) ───────────────────────────
-// Using react-native-vector-icons is recommended in a real project.
-// Here we use text-based placeholders for portability.
+// ─── Icons mapping to Ionicons names ───────────────────────────────────────
 export const Icon = {
-  Mail: '✉',
-  Lock: '🔒',
-  User: '👤',
-  Eye: '👁',
-  EyeOff: '🚫',
-  ChevronLeft: '←',
-  Check: '✓',
-  Grid: '⊞',
-  Wifi: '◈',
+  Mail: 'mail-outline',
+  Lock: 'lock-closed-outline',
+  User: 'person-outline',
+  Eye: 'eye-outline',
+  EyeOff: 'eye-off-outline',
+  ChevronLeft: 'chevron-back',
+  Check: 'checkmark-circle-outline',
+  Grid: 'grid-outline',
+  Wifi: 'wifi',
 };
 
 // ─── FormInput ───────────────────────────────────────────────────────────────
@@ -55,7 +54,9 @@ export function FormInput({
           error && styles.inputContainerError,
         ]}
       >
-        {icon && <Text style={styles.inputIcon}>{icon}</Text>}
+        {icon && (
+          <Ionicons name={icon} size={20} color={colors.textMuted} style={styles.inputIcon} />
+        )}
         <TextInput
           ref={inputRef}
           style={styles.input}
@@ -78,7 +79,7 @@ export function FormInput({
             style={styles.eyeButton}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Text style={styles.eyeIcon}>{showPassword ? Icon.Eye : Icon.EyeOff}</Text>
+            <Ionicons name={showPassword ? Icon.Eye : Icon.EyeOff} size={20} color={colors.textMuted} />
           </TouchableOpacity>
         )}
       </View>
@@ -117,8 +118,13 @@ export function LinkButton({ children, onPress }) {
 // ─── BackButton ──────────────────────────────────────────────────────────────
 export function BackButton({ onPress, label = 'Back' }) {
   return (
-    <TouchableOpacity style={styles.backBtn} onPress={onPress} activeOpacity={0.7}>
-      <Text style={styles.backBtnIcon}>{Icon.ChevronLeft}</Text>
+    <TouchableOpacity 
+      style={styles.backBtn} 
+      onPress={onPress} 
+      activeOpacity={0.7}
+      hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+    >
+      <Ionicons name="chevron-back" size={28} color={colors.brandDark} style={{ marginRight: 2 }} />
       <Text style={styles.backBtnText}>{label}</Text>
     </TouchableOpacity>
   );
@@ -135,9 +141,16 @@ export function Alert({ type = 'error', message }) {
         isError ? styles.alertError : styles.alertSuccess,
       ]}
     >
-      <Text style={[styles.alertText, isError ? styles.alertTextError : styles.alertTextSuccess]}>
-        {message}
-      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Ionicons
+          name={isError ? 'alert-circle-outline' : 'checkmark-circle-outline'}
+          size={18}
+          color={isError ? colors.error : colors.success}
+        />
+        <Text style={[styles.alertText, isError ? styles.alertTextError : styles.alertTextSuccess]}>
+          {message}
+        </Text>
+      </View>
     </View>
   );
 }
@@ -156,10 +169,16 @@ export function RoleSelector({ value, onChange }) {
             onPress={() => onChange(r)}
             activeOpacity={0.8}
           >
-            <Text style={[styles.roleBtnText, value === r && styles.roleBtnTextActive]}>
-              {r === 'Student' ? '🎓 ' : '👨‍🏫 '}
-              {r}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {r === 'Student' ? (
+                <MaterialCommunityIcons name="school-outline" size={20} color={value === r ? colors.brandDark : colors.textMuted} />
+              ) : (
+                <Ionicons name="briefcase-outline" size={18} color={value === r ? colors.brandDark : colors.textMuted} />
+              )}
+              <Text style={[styles.roleBtnText, value === r && styles.roleBtnTextActive]}>
+                {r}
+              </Text>
+            </View>
           </TouchableOpacity>
         ))}
       </View>
@@ -209,7 +228,7 @@ export function SuccessCard({ title, message, buttonLabel, onPress }) {
   return (
     <View style={styles.successCard}>
       <View style={styles.successIcon}>
-        <Text style={styles.successIconText}>✓</Text>
+        <Ionicons name="checkmark" size={36} color={colors.brand} />
       </View>
       <Text style={styles.successTitle}>{title}</Text>
       <Text style={styles.successMessage}>{message}</Text>
@@ -250,9 +269,7 @@ const styles = StyleSheet.create({
     borderColor: colors.error,
   },
   inputIcon: {
-    fontSize: 15,
     marginRight: 10,
-    color: colors.textMuted,
   },
   input: {
     flex: 1,
@@ -262,10 +279,6 @@ const styles = StyleSheet.create({
   },
   eyeButton: {
     padding: 4,
-  },
-  eyeIcon: {
-    fontSize: 14,
-    color: colors.textMuted,
   },
   errorText: {
     fontSize: 12,
@@ -309,18 +322,13 @@ const styles = StyleSheet.create({
   backBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 16,
     alignSelf: 'flex-start',
   },
-  backBtnIcon: {
-    fontSize: 18,
-    color: colors.brand,
-    marginRight: 4,
-  },
   backBtnText: {
-    fontSize: 14,
-    color: colors.brand,
-    fontWeight: '600',
+    fontSize: 16,
+    color: colors.brandDark,
+    fontWeight: '700',
   },
 
   // Alert
@@ -342,6 +350,7 @@ const styles = StyleSheet.create({
   alertText: {
     fontSize: 13,
     lineHeight: 18,
+    flex: 1,
   },
   alertTextError: {
     color: colors.error,
@@ -421,11 +430,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: spacing.lg,
   },
-  successIconText: {
-    fontSize: 32,
-    color: colors.brand,
-    fontWeight: '700',
-  },
   successTitle: {
     fontSize: 22,
     fontWeight: '700',
@@ -441,3 +445,4 @@ const styles = StyleSheet.create({
     maxWidth: 280,
   },
 });
+

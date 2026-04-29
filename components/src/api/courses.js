@@ -14,5 +14,5 @@ export const lessonsApi = {
 
 export const activitiesApi = {
   getQuizzes:       (activityId)             => get(`/api/activities/${activityId}/quizzes`),
-  submitAnswer:     (quizId, answer)         => post(`/api/activities/quizzes/${quizId}/answer`, { answer }),
+  submitAnswer:     (quizId, answer)         => post(`/api/activities/quizzes/${quizId}/answer`, { user_answer: answer }),
 };

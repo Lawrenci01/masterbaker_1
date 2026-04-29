@@ -18,6 +18,7 @@ import {
   PasswordStrength,
   RoleSelector,
   SuccessCard,
+  BackButton,
   Icon,
   Alert,
 } from '../../../components/src/ui';
@@ -63,9 +64,10 @@ export default function SignupScreen() {
     setLoading(true);
 
     const payload = {
-      full_name: `${form.firstName} ${form.lastName}`,
-      email: form.email,
-      password: form.password,
+      firstname: form.firstName,
+      lastname:  form.lastName,
+      email:     form.email,
+      password:  form.password,
       role,
     };
 
@@ -109,6 +111,8 @@ export default function SignupScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        <BackButton onPress={() => router.back()} label="Sign in" />
+
         {/* Brand header — compact on signup */}
         <View style={styles.topRow}>
           <Text style={styles.brandTitle}>MasterBaker</Text>
@@ -215,7 +219,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xl,
-    paddingTop: 52,
+    paddingTop: 40,
   },
   topRow: {
     alignItems: 'center',

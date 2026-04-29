@@ -1,7 +1,7 @@
 // @ts-nocheck
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export const BASE_URL = 'https://baker-lsm.onrender.com';
+export const BASE_URL = 'https://masterbaker-backend1.onrender.com';
 
 // ── Core fetch wrapper ────────────────────────────────────────────────────────
 const request = async (endpoint, options = {}, retry = true) => {

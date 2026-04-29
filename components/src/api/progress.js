@@ -9,7 +9,7 @@ export const progressApi = {
 
 export const gamificationApi = {
   getProgress:      (studentId)   => get(`/api/gamification/progress/${studentId}`),
-  getLeaderboard:   ()            => get('/api/gamification/leaderboard'),
+  getLeaderboard:   ()            => get('/api/gamification/leaderboard?limit=50'),
   getPoints:        ()            => get('/api/gamification/points'),
   completeLesson:   (body)        => post('/api/gamification/lesson/complete', body),
   submitQuiz:       (body)        => post('/api/gamification/quiz/submit', body),

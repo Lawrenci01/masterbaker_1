@@ -7,12 +7,56 @@ import {
   ScrollView,
   StyleSheet,
   ActivityIndicator,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, spacing, radius } from '../../../components/src/theme';
 import { coursesApi } from '../../../components/src/api/courses';
 import { useAuth } from '../../../components/src/context/AuthContext';
+
+const IMG = {
+  coin:     require('../../../assets/images/coin.png'),
+  baker:    require('../../../assets/images/baker.png'),
+  cake:     require('../../../assets/images/courses/cake.png'),
+  pie:      require('../../../assets/images/courses/pie.png'),
+  gameCtrl: require('../../../assets/images/game-controller.png'),
+};
+
+function BottomNav({ router, activeTab }) {
+  const { profileImage } = useAuth();
+  return (
+    <View style={styles.bottomNav}>
+      <TouchableOpacity
+        style={[styles.navItem, activeTab === 'games' && styles.navActive]}
+        onPress={() => router.push('/dashboard/game-activities')}
+      >
+        <Image source={IMG.gameCtrl} style={styles.navGameImg} resizeMode="contain" />
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[styles.navItem, activeTab === 'leaderboard' && styles.navActive]}
+        onPress={() => router.push('/dashboard/leaderboard')}
+      >
+        <MaterialCommunityIcons name="podium" size={28} color={colors.brandDark} />
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[styles.navItem, activeTab === 'profile' && styles.navActive]}
+        onPress={() => router.push('/dashboard/profile')}
+      >
+        {profileImage ? (
+          <View style={styles.navAvatarWrap}>
+            <Image source={{ uri: profileImage }} style={styles.navAvatarImg} />
+          </View>
+        ) : (
+          <Ionicons name="person-circle" size={32} color={colors.brandDark} />
+        )}
+      </TouchableOpacity>
+    </View>
+  );
+}
 
 export default function GameActivitiesScreen() {
   const router = useRouter();
@@ -34,7 +78,8 @@ export default function GameActivitiesScreen() {
 
   const goToGames = (course, fallback) => {
     if (course?.course_id) {
-      router.push(`/dashboard/game-activities/games?courseId=${course.course_id}`);
+      // Always include path so game screens can make independent per-path progress keys
+      router.push(`/dashboard/game-activities/games?courseId=${course.course_id}&path=${fallback}`);
     } else {
       router.push(`/dashboard/game-activities/games?path=${fallback}`);
     }
@@ -44,21 +89,31 @@ export default function GameActivitiesScreen() {
     <SafeAreaView style={styles.safe}>
       {/* Header */}
       <View style={styles.header}>
-        <View style={styles.coinBadge}>
-          <Text style={styles.coinIcon}>🪙</Text>
-          <Text style={styles.coinText}>{coins}</Text>
-        </View>
-        <Text style={styles.brand}>MasterBakes</Text>
-        <TouchableOpacity style={styles.headerBtn}>
-          <Text style={styles.headerIcon}>⚙️</Text>
+        <TouchableOpacity 
+          onPress={() => router.back()} 
+          style={styles.headerBtn}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <Ionicons name="chevron-back" size={28} color={colors.brandDark} />
         </TouchableOpacity>
+        <Text style={styles.brand}>MasterBakes</Text>
+        <View style={styles.headerRight}>
+          <View style={styles.coinBadge}>
+            <Image source={IMG.coin} style={styles.coinImg} />
+            <Text style={styles.coinText}>{coins}</Text>
+          </View>
+          <TouchableOpacity 
+            style={styles.headerBtn}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            onPress={() => router.push('/dashboard/settings')}
+          >
+            <Ionicons name="settings-outline" size={24} color={colors.brandDark} />
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Title Row */}
       <View style={styles.titleRow}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Text style={styles.backText}>{'<'}</Text>
-        </TouchableOpacity>
         <Text style={styles.pageTitle}>GAME ACTIVITIES</Text>
       </View>
 
@@ -79,7 +134,7 @@ export default function GameActivitiesScreen() {
           <View style={styles.cardImageRow}>
             {loading
               ? <ActivityIndicator color={colors.brandDark} />
-              : <><Text style={styles.cakeEmoji}>🎂</Text><Text style={styles.cakeSideEmoji}>🧁</Text></>
+              : <Image source={IMG.cake} style={styles.cardImg} resizeMode="contain" />
             }
           </View>
         </TouchableOpacity>
@@ -96,30 +151,14 @@ export default function GameActivitiesScreen() {
           <View style={styles.cardImageRow}>
             {loading
               ? <ActivityIndicator color="#fff" />
-              : <><Text style={styles.pieEmoji}>🥧</Text><Text style={styles.pieSideEmoji}>🍞</Text></>
+              : <Image source={IMG.pie} style={styles.cardImg} resizeMode="contain" />
             }
           </View>
         </TouchableOpacity>
       </ScrollView>
 
       {/* Bottom Nav */}
-      <View style={styles.bottomNav}>
-        <TouchableOpacity style={[styles.navItem, styles.navActive]}>
-          <Text style={styles.navIcon}>🎮</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => router.push('/dashboard/leaderboard')}
-        >
-          <Text style={styles.navIcon}>📋</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => router.push('/dashboard/profile')}
-        >
-          <Text style={styles.navIcon}>👤</Text>
-        </TouchableOpacity>
-      </View>
+      <BottomNav router={router} activeTab="games" />
     </SafeAreaView>
   );
 }
@@ -147,19 +186,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  coinBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.brandLight,
-    borderRadius: radius.full,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    gap: 4,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  coinIcon: { fontSize: 14 },
-  coinText: { fontSize: 13, fontWeight: '700', color: colors.brandDark },
   brand: {
     fontSize: 18,
     fontWeight: '800',
@@ -168,25 +194,33 @@ const styles = StyleSheet.create({
     fontFamily: 'serif',
   },
   headerBtn: { width: 36, alignItems: 'center' },
-  headerIcon: { fontSize: 20 },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  coinBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.brandLight,
+    borderRadius: radius.full,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    gap: 4,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  coinImg: { width: 18, height: 18 },
+  coinText: { fontSize: 13, fontWeight: '700', color: colors.brandDark },
 
   // ── Title Row ────────────────────────────────────────────────
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: spacing.md,
     paddingTop: 14,
     paddingBottom: 8,
-    gap: 6,
-  },
-  backBtn: {
-    paddingRight: 4,
-    paddingVertical: 4,
-  },
-  backText: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: colors.brandDark,
   },
   pageTitle: {
     fontSize: 26,
@@ -228,13 +262,11 @@ const styles = StyleSheet.create({
   cardImageRow: {
     flex: 1,
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
     paddingBottom: 8,
   },
-  cakeEmoji: { fontSize: 110, lineHeight: 120 },
-  cakeSideEmoji: { fontSize: 48, marginBottom: 16 },
+  cardImg: { width: '100%', height: '100%' },
 
   pieCard: {
     backgroundColor: PIE_DARK,
@@ -258,15 +290,13 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     fontFamily: 'serif',
   },
-  pieEmoji: { fontSize: 110, lineHeight: 120 },
-  pieSideEmoji: { fontSize: 48, marginBottom: 16 },
 
   // ── Bottom Nav ───────────────────────────────────────────────
   bottomNav: {
     flexDirection: 'row',
     justifyContent: 'space-around',
     alignItems: 'center',
-    paddingVertical: 12,
+    paddingVertical: 10,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     backgroundColor: colors.bg,
@@ -279,5 +309,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   navActive: { backgroundColor: colors.brandLight },
-  navIcon: { fontSize: 28 },
+  navGameImg: { width: 44, height: 44 },
+  navAvatarWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderColor: colors.brand,
+  },
+  navAvatarImg: {
+    width: '100%',
+    height: '100%',
+  },
 });

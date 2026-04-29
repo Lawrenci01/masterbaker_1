@@ -10,6 +10,7 @@ import {
   Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { authApi } from '../../../components/src/api/auth';
 import { FormInput, PrimaryButton, LinkButton, BackButton, Icon, Alert } from '../../../components/src/ui';
 import { colors, spacing, radius } from '../../../components/src/theme';
@@ -51,7 +52,7 @@ export default function ForgotPasswordScreen() {
           <View style={styles.card}>
             <View style={styles.successContainer}>
               <View style={styles.successIcon}>
-                <Text style={styles.successIconText}>✉</Text>
+                <Ionicons name="mail-outline" size={32} color={colors.brand} />
               </View>
               <Text style={styles.successTitle}>Check your inbox</Text>
               <Text style={styles.successMessage}>
@@ -81,6 +82,8 @@ export default function ForgotPasswordScreen() {
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
       >
+        <BackButton onPress={() => router.back()} label="Sign in" />
+
         {/* Compact header with baker illustration */}
         <View style={styles.header}>
           <Text style={styles.brandTitle}>MasterBaker</Text>
@@ -94,8 +97,6 @@ export default function ForgotPasswordScreen() {
         </View>
 
         <View style={styles.card}>
-          <BackButton onPress={() => router.back()} label="Back to Sign in" />
-
           <View style={styles.headerSection}>
             <Text style={styles.tagline}>ACCOUNT RECOVERY</Text>
             <Text style={styles.title}>Forgot your{'\n'}password?</Text>

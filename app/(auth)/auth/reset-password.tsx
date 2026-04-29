@@ -15,6 +15,7 @@ import {
   PrimaryButton,
   PasswordStrength,
   SuccessCard,
+  BackButton,
   Icon,
   Alert,
 } from '../../../components/src/ui';
@@ -78,6 +79,8 @@ export default function ResetPasswordScreen() {
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
       >
+        <BackButton onPress={() => router.replace('/auth/login')} label="Sign in" />
+
         <Text style={styles.brandTitle}>MasterBaker</Text>
 
         <View style={styles.card}>

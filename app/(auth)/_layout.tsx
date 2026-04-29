@@ -1,6 +1,12 @@
-import { Stack } from 'expo-router';
+import { Stack, Redirect } from 'expo-router';
+import { useAuth } from '../../components/src/context/AuthContext';
 
 export default function TabsLayout() {
+  const { user, loading } = useAuth();
+
+  // Already logged in — send straight to dashboard
+  if (!loading && user) return <Redirect href="/dashboard" />;
+
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />

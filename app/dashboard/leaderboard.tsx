@@ -7,12 +7,20 @@ import {
   ScrollView,
   StyleSheet,
   ActivityIndicator,
+  Image,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAuth } from '../../components/src/context/AuthContext';
 import { gamificationApi } from '../../components/src/api/progress';
 import { colors, spacing, radius } from '../../components/src/theme';
+
+const IMG = {
+  coin:     require('../../assets/images/coin.png'),
+  baker:    require('../../assets/images/baker.png'),
+  gameCtrl: require('../../assets/images/game-controller.png'),
+};
 
 const AVATAR_COLORS = ['#F4A261','#A8DADC','#8BC34A','#E8A0BF','#B0C4DE','#DDA0DD','#90EE90','#FFD700','#FFA07A','#C8824A'];
 const MEDAL = { 1: '🥇', 2: '🥈', 3: '🥉' };
@@ -29,16 +37,52 @@ const resolveName = (entry) =>
   entry?.username ??
   `Student ${entry?.rank ?? ''}`;
 
+function BottomNav({ router, activeTab }) {
+  return (
+    <View style={styles.bottomNav}>
+      <TouchableOpacity
+        style={[styles.navItem, activeTab === 'games' && styles.navActive]}
+        onPress={() => router.push('/dashboard/game-activities')}
+      >
+        <Image source={IMG.gameCtrl} style={styles.navGameImg} resizeMode="contain" />
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[styles.navItem, activeTab === 'leaderboard' && styles.navActive]}
+        onPress={() => router.push('/dashboard/leaderboard')}
+      >
+        <MaterialCommunityIcons name="podium" size={28} color={colors.brandDark} />
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[styles.navItem, activeTab === 'profile' && styles.navActive]}
+        onPress={() => router.push('/dashboard/profile')}
+      >
+        <Ionicons name="person-circle" size={32} color={colors.brandDark} />
+      </TouchableOpacity>
+    </View>
+  );
+}
+
 export default function LeaderboardScreen() {
   const router = useRouter();
   const { user, coins } = useAuth();
-  const [entries,  setEntries]  = useState([]);
-  const [loading,  setLoading]  = useState(true);
+  const [entries,       setEntries]       = useState([]);
+  const [currentEntry,  setCurrentEntry]  = useState(null);
+  const [loading,       setLoading]       = useState(true);
 
   useEffect(() => {
     gamificationApi.getLeaderboard()
       .then((res) => {
-        const list = Array.isArray(res) ? res : (res?.leaderboard ?? res?.data ?? []);
+        let list;
+        if      (Array.isArray(res))                    list = res;
+        else if (Array.isArray(res?.leaderboard))       list = res.leaderboard;
+        else if (Array.isArray(res?.data?.leaderboard)) list = res.data.leaderboard;
+        else if (Array.isArray(res?.data))              list = res.data;
+        else if (Array.isArray(res?.students))          list = res.students;
+        else if (Array.isArray(res?.users))             list = res.users;
+        else                                            list = [];
+
         const ranked = list.map((e, i) => ({
           ...e,
           rank:   e.rank   ?? i + 1,
@@ -46,6 +90,16 @@ export default function LeaderboardScreen() {
           color:  AVATAR_COLORS[i % AVATAR_COLORS.length],
         }));
         setEntries(ranked);
+
+        // Use backend's current_student if provided, otherwise find in list
+        const me = res?.current_student ?? ranked.find(e => e.is_current_user);
+        if (me) {
+          setCurrentEntry({
+            rank:   me.rank ?? me.rank_position ?? '—',
+            points: me.total_points ?? me.points ?? me.score ?? 0,
+            name:   resolveName(me),
+          });
+        }
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -58,6 +112,9 @@ export default function LeaderboardScreen() {
     clean(user?.name?.split(' ')[0]) ||
     'You';
 
+  // True if the logged-in user already appears in the visible list
+  const alreadyInList = entries.some(e => e.is_current_user);
+
   const top3 = entries.slice(0, 3);
   const rest = entries.slice(3);
   const podiumOrder = top3.length === 3 ? [top3[1], top3[0], top3[2]] : top3;
@@ -66,21 +123,31 @@ export default function LeaderboardScreen() {
     <SafeAreaView style={styles.safe}>
       {/* Header */}
       <View style={styles.header}>
-        <View style={styles.coinBadge}>
-          <Text style={styles.coinIcon}>🪙</Text>
-          <Text style={styles.coinText}>{coins}</Text>
-        </View>
-        <Text style={styles.brand}>MasterBakes</Text>
-        <TouchableOpacity style={styles.headerBtn}>
-          <Text style={styles.headerIcon}>⚙️</Text>
+        <TouchableOpacity 
+          onPress={() => router.replace('/dashboard')} 
+          style={styles.headerBtn}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <Ionicons name="chevron-back" size={28} color={colors.brandDark} />
         </TouchableOpacity>
+        <Text style={styles.brand}>MasterBakes</Text>
+        <View style={styles.headerRight}>
+          <View style={styles.coinBadge}>
+            <Image source={IMG.coin} style={styles.coinImg} />
+            <Text style={styles.coinText}>{coins}</Text>
+          </View>
+          <TouchableOpacity 
+            style={styles.headerBtn}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            onPress={() => router.push('/dashboard/settings')}
+          >
+            <Ionicons name="settings-outline" size={24} color={colors.brandDark} />
+          </TouchableOpacity>
+        </View>
       </View>
 
-      {/* Title row with back button */}
+      {/* Title row */}
       <View style={styles.titleRow}>
-        <TouchableOpacity onPress={() => router.replace('/dashboard')} style={styles.backBtn}>
-          <Text style={styles.backText}>{'<'}</Text>
-        </TouchableOpacity>
         <Text style={styles.pageTitle}>LEADERBOARD</Text>
       </View>
 
@@ -97,7 +164,8 @@ export default function LeaderboardScreen() {
             {podiumOrder.length === 3 && (
               <View style={styles.podiumRow}>
                 {podiumOrder.map((entry) => {
-                  const isFirst = entry.rank === 1;
+                  const isFirst   = entry.rank === 1;
+                  const isMe      = !!entry.is_current_user;
                   return (
                     <View
                       key={entry.rank}
@@ -105,17 +173,23 @@ export default function LeaderboardScreen() {
                         styles.podiumCard,
                         { backgroundColor: PODIUM_BG[entry.rank], borderColor: PODIUM_BORDER[entry.rank] },
                         isFirst && styles.podiumCardFirst,
+                        isMe && styles.podiumCardMe,
                       ]}
                     >
                       <Text style={styles.podiumMedal}>{MEDAL[entry.rank]}</Text>
-                      <View style={[styles.podiumAvatar, { backgroundColor: entry.color }]}>
-                        <Text style={styles.podiumAvatarText}>👤</Text>
+                      <View style={[styles.podiumAvatar, { backgroundColor: isMe ? colors.brandLight : entry.color }]}>
+                        {isMe ? (
+                          <Image source={IMG.baker} style={styles.podiumAvatarImg} resizeMode="contain" />
+                        ) : (
+                          <Ionicons name="person" size={26} color="#fff" />
+                        )}
                       </View>
                       <Text style={styles.podiumName} numberOfLines={1}>
-                        {resolveName(entry).split(' ')[0]}
+                        {isMe ? displayName : resolveName(entry).split(' ')[0]}
                       </Text>
+                      {isMe && <Text style={styles.podiumYouBadge}>You</Text>}
                       <View style={styles.podiumPoints}>
-                        <Text style={styles.podiumCoin}>🪙</Text>
+                        <Image source={IMG.coin} style={styles.podiumCoinImg} />
                         <Text style={styles.podiumScore}>{entry.points.toLocaleString()}</Text>
                       </View>
                     </View>
@@ -125,37 +199,48 @@ export default function LeaderboardScreen() {
             )}
 
             {/* Ranked list (4th and below) */}
-            {rest.length > 0 && (
+            {(rest.length > 0 || (!alreadyInList && currentEntry)) && (
               <View style={styles.listCard}>
                 {rest.map((entry, index) => (
                   <View
                     key={entry.rank}
-                    style={[styles.listRow, index < rest.length - 1 && styles.listRowBorder]}
+                    style={[
+                      styles.listRow,
+                      (index < rest.length - 1 || (!alreadyInList && currentEntry)) && styles.listRowBorder,
+                      entry.is_current_user && styles.currentUserRow,
+                    ]}
                   >
                     <Text style={styles.listRank}>{entry.rank}</Text>
                     <View style={[styles.listAvatar, { backgroundColor: entry.color }]}>
-                      <Text style={styles.listAvatarText}>👤</Text>
+                      <Ionicons name="person" size={18} color="#fff" />
                     </View>
-                    <Text style={styles.listName}>{resolveName(entry)}</Text>
+                    <Text style={[styles.listName, entry.is_current_user && styles.currentUserName]}>
+                      {resolveName(entry)}{entry.is_current_user ? ' (You)' : ''}
+                    </Text>
                     <View style={styles.listRight}>
-                      <Text style={styles.listCoin}>🪙</Text>
-                      <Text style={styles.listScore}>{entry.points.toLocaleString()}</Text>
+                      <Image source={IMG.coin} style={styles.listCoinImg} />
+                      <Text style={[styles.listScore, entry.is_current_user && { color: colors.brand }]}>
+                        {entry.points.toLocaleString()}</Text>
                     </View>
                   </View>
                 ))}
 
-                {/* Current user row */}
-                <View style={[styles.listRow, styles.currentUserRow]}>
-                  <Text style={styles.listRank}>—</Text>
-                  <View style={[styles.listAvatar, { backgroundColor: colors.brand }]}>
-                    <Text style={styles.listAvatarText}>🧑‍🍳</Text>
+                {/* Current user row — only shown if not already visible in the list */}
+                {!alreadyInList && currentEntry && (
+                  <View style={[styles.listRow, styles.currentUserRow]}>
+                    <Text style={styles.listRank}>{currentEntry.rank}</Text>
+                    <View style={[styles.listAvatar, { backgroundColor: colors.brandLight, borderColor: colors.brand }]}>
+                      <Image source={IMG.baker} style={styles.listAvatarImg} resizeMode="contain" />
+                    </View>
+                    <Text style={[styles.listName, styles.currentUserName]}>{displayName} (You)</Text>
+                    <View style={styles.listRight}>
+                      <Image source={IMG.coin} style={styles.listCoinImg} />
+                      <Text style={[styles.listScore, { color: colors.brand }]}>
+                        {currentEntry.points.toLocaleString()}
+                      </Text>
+                    </View>
                   </View>
-                  <Text style={[styles.listName, styles.currentUserName]}>{displayName} (You)</Text>
-                  <View style={styles.listRight}>
-                    <Text style={styles.listCoin}>🪙</Text>
-                    <Text style={[styles.listScore, { color: colors.brand }]}>{coins}</Text>
-                  </View>
-                </View>
+                )}
               </View>
             )}
 
@@ -168,23 +253,7 @@ export default function LeaderboardScreen() {
       </ScrollView>
 
       {/* Bottom Nav */}
-      <View style={styles.bottomNav}>
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => router.replace('/dashboard/game-activities')}
-        >
-          <Text style={styles.navIcon}>🎮</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.navItem, styles.navActive]}>
-          <Text style={styles.navIcon}>📋</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => router.replace('/dashboard/profile')}
-        >
-          <Text style={styles.navIcon}>👤</Text>
-        </TouchableOpacity>
-      </View>
+      <BottomNav router={router} activeTab="leaderboard" />
     </SafeAreaView>
   );
 }
@@ -207,19 +276,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  coinBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.brandLight,
-    borderRadius: radius.full,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    gap: 4,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  coinIcon: { fontSize: 14 },
-  coinText: { fontSize: 13, fontWeight: '700', color: colors.brandDark },
   brand: {
     fontSize: 18,
     fontWeight: '800',
@@ -228,18 +284,33 @@ const styles = StyleSheet.create({
     fontFamily: 'serif',
   },
   headerBtn: { width: 36, alignItems: 'center' },
-  headerIcon: { fontSize: 20 },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  coinBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.brandLight,
+    borderRadius: radius.full,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    gap: 4,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  coinImg: { width: 18, height: 18 },
+  coinText: { fontSize: 13, fontWeight: '700', color: colors.brandDark },
 
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: spacing.md,
     paddingTop: 14,
     paddingBottom: 4,
-    gap: 6,
   },
-  backBtn: { paddingRight: 4, paddingVertical: 4 },
-  backText: { fontSize: 22, fontWeight: '700', color: colors.brandDark },
   pageTitle: {
     fontSize: 26,
     fontWeight: '900',
@@ -279,18 +350,28 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.14,
     elevation: 4,
   },
+  podiumCardMe: {
+    borderWidth: 2.5,
+    borderColor: colors.brand,
+  },
+  podiumYouBadge: {
+    fontSize: 10, fontWeight: '800', color: colors.brand,
+    backgroundColor: colors.brandLight, borderRadius: 8,
+    paddingHorizontal: 6, paddingVertical: 1, marginBottom: 4,
+  },
   podiumMedal: { fontSize: 24, marginBottom: 6 },
   podiumAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 6,
     borderWidth: 2,
     borderColor: 'rgba(255,255,255,0.7)',
+    overflow: 'hidden',
   },
-  podiumAvatarText: { fontSize: 26 },
+  podiumAvatarImg: { width: '80%', height: '80%' },
   podiumName: {
     fontSize: 12,
     fontWeight: '700',
@@ -298,8 +379,8 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     textAlign: 'center',
   },
-  podiumPoints: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  podiumCoin: { fontSize: 11 },
+  podiumPoints: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  podiumCoinImg: { width: 14, height: 14 },
   podiumScore: { fontSize: 12, fontWeight: '700', color: colors.brandDark },
 
   listCard: {
@@ -332,19 +413,20 @@ const styles = StyleSheet.create({
     width: 38, height: 38, borderRadius: 19,
     justifyContent: 'center', alignItems: 'center',
     borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.6)',
+    overflow: 'hidden',
   },
-  listAvatarText: { fontSize: 20 },
+  listAvatarImg: { width: '80%', height: '80%' },
   listName: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.text },
   currentUserName: { color: colors.brandDark, fontWeight: '700' },
-  listRight: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  listCoin: { fontSize: 13 },
+  listRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  listCoinImg: { width: 18, height: 18 },
   listScore: { fontSize: 14, fontWeight: '700', color: colors.brandDark },
 
   bottomNav: {
     flexDirection: 'row',
     justifyContent: 'space-around',
     alignItems: 'center',
-    paddingVertical: 12,
+    paddingVertical: 10,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     backgroundColor: colors.bg,
@@ -355,7 +437,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center', alignItems: 'center',
   },
   navActive: { backgroundColor: colors.brandLight },
-  navIcon: { fontSize: 28 },
+  navGameImg: { width: 44, height: 44 },
   emptyText: {
     textAlign: 'center',
     marginTop: 40,
