@@ -18,6 +18,7 @@ import {
   BackButton,
   Icon,
   Alert,
+  BrandTitle,
 } from '../../../components/src/ui';
 import { colors, spacing, radius } from '../../../components/src/theme';
 
@@ -56,7 +57,7 @@ export default function ResetPasswordScreen() {
     return (
       <View style={styles.flex}>
         <ScrollView contentContainerStyle={styles.scroll}>
-          <Text style={styles.brandTitle}>MasterBaker</Text>
+          <BrandTitle />
           <View style={styles.card}>
             <SuccessCard
               title="Password updated!"
@@ -81,7 +82,7 @@ export default function ResetPasswordScreen() {
       >
         <BackButton onPress={() => router.replace('/auth/login')} label="Sign in" />
 
-        <Text style={styles.brandTitle}>MasterBaker</Text>
+        <BrandTitle />
 
         <View style={styles.card}>
           <View style={styles.headerSection}>
@@ -136,16 +137,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xl,
     paddingTop: 52,
-  },
-  brandTitle: {
-    fontSize: 30,
-    fontWeight: '800',
-    color: colors.brandDark,
-    fontStyle: 'italic',
-    letterSpacing: 1,
-    textAlign: 'center',
-    marginBottom: spacing.lg,
-    fontFamily: 'serif',
   },
   card: {
     backgroundColor: colors.white,

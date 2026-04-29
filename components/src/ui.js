@@ -9,7 +9,14 @@ import {
   StyleSheet,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { colors, radius, spacing } from './theme';
+import { colors, radius, spacing, brandStyle } from './theme';
+
+// ─── BrandTitle ──────────────────────────────────────────────────────────────
+export function BrandTitle({ style }) {
+  return (
+    <Text style={[styles.brandText, style]}>MasterBaker</Text>
+  );
+}
 
 // ─── Icons mapping to Ionicons names ───────────────────────────────────────
 export const Icon = {
@@ -241,6 +248,9 @@ export function SuccessCard({ title, message, buttonLabel, onPress }) {
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
+  brandText: {
+    ...brandStyle,
+  },
   // FormInput
   fieldWrapper: {
     marginBottom: 16,

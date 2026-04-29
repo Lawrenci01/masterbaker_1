@@ -12,7 +12,7 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { authApi } from '../../../components/src/api/auth';
-import { FormInput, PrimaryButton, LinkButton, BackButton, Icon, Alert } from '../../../components/src/ui';
+import { FormInput, PrimaryButton, LinkButton, BackButton, Icon, Alert, BrandTitle } from '../../../components/src/ui';
 import { colors, spacing, radius } from '../../../components/src/theme';
 import { BAKER_BASE64 } from '../../../assets/images/bakerBase64';
 
@@ -47,7 +47,7 @@ export default function ForgotPasswordScreen() {
       <View style={styles.flex}>
         <ScrollView contentContainerStyle={styles.scroll}>
           <View style={styles.topRow}>
-            <Text style={styles.brandTitle}>MasterBaker</Text>
+            <BrandTitle />
           </View>
           <View style={styles.card}>
             <View style={styles.successContainer}>
@@ -86,7 +86,7 @@ export default function ForgotPasswordScreen() {
 
         {/* Compact header with baker illustration */}
         <View style={styles.header}>
-          <Text style={styles.brandTitle}>MasterBaker</Text>
+          <BrandTitle />
           <View style={styles.bakerWrapper}>
             <Image
               source={{ uri: BAKER_BASE64 }}
@@ -145,15 +145,6 @@ const styles = StyleSheet.create({
   header: {
     alignItems: 'center',
     marginBottom: spacing.lg,
-  },
-  brandTitle: {
-    fontSize: 30,
-    fontWeight: '800',
-    color: colors.brandDark,
-    fontStyle: 'italic',
-    letterSpacing: 1,
-    marginBottom: spacing.md,
-    fontFamily: 'serif',
   },
   bakerWrapper: {
     width: 110,

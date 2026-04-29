@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -10,11 +10,16 @@ import {
   Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors, spacing, radius } from '../../../components/src/theme';
 import { coursesApi } from '../../../components/src/api/courses';
+import { achievementsApi } from '../../../components/src/api/progress';
 import { useAuth } from '../../../components/src/context/AuthContext';
+
+const getUserId = (u) => u?.id ?? u?.user_id ?? u?.student_id ?? u?.uid ?? null;
+const achKey    = (uid) => uid ? `userAchievements_${uid}` : 'userAchievements';
 
 const IMG = {
   coin:     require('../../../assets/images/coin.png'),
@@ -60,10 +65,12 @@ function BottomNav({ router, activeTab }) {
 
 export default function GameActivitiesScreen() {
   const router = useRouter();
-  const { coins } = useAuth();
-  const [cakeCourse, setCakeCourse] = useState(null);
-  const [pieCourse,  setPieCourse]  = useState(null);
-  const [loading, setLoading] = useState(true);
+  const { user, coins } = useAuth();
+  const [cakeCourse,    setCakeCourse]    = useState(null);
+  const [pieCourse,     setPieCourse]     = useState(null);
+  const [loading,       setLoading]       = useState(true);
+  const [achievements,  setAchievements]  = useState([]);
+  const [loadingAch,    setLoadingAch]    = useState(true);
 
   useEffect(() => {
     coursesApi.getAll()
@@ -75,6 +82,31 @@ export default function GameActivitiesScreen() {
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
+
+  // Reload achievements every time screen comes into focus so newly earned ones appear immediately
+  useFocusEffect(
+    useCallback(() => {
+      const uid = getUserId(user);
+      Promise.allSettled([
+        achievementsApi.getMine(),
+        AsyncStorage.getItem(achKey(uid)),
+      ]).then(([apiRes, localRes]) => {
+        const apiList = apiRes.status === 'fulfilled'
+          ? (Array.isArray(apiRes.value) ? apiRes.value : (apiRes.value?.data ?? []))
+          : [];
+        const localList = localRes.status === 'fulfilled' && localRes.value
+          ? JSON.parse(localRes.value)
+          : [];
+
+        // Merge: local list is source of truth for count; API list fills in any server-only ones
+        const merged = [...localList];
+        for (const a of apiList) {
+          if (!merged.find((m) => m.id === a.id)) merged.push({ ...a, count: 1 });
+        }
+        setAchievements(merged);
+      }).finally(() => setLoadingAch(false));
+    }, [user])
+  );
 
   const goToGames = (course, fallback) => {
     if (course?.course_id) {
@@ -96,7 +128,7 @@ export default function GameActivitiesScreen() {
         >
           <Ionicons name="chevron-back" size={28} color={colors.brandDark} />
         </TouchableOpacity>
-        <Text style={styles.brand}>MasterBakes</Text>
+        <Text style={styles.brand}>MasterBaker</Text>
         <View style={styles.headerRight}>
           <View style={styles.coinBadge}>
             <Image source={IMG.coin} style={styles.coinImg} />
@@ -155,6 +187,33 @@ export default function GameActivitiesScreen() {
             }
           </View>
         </TouchableOpacity>
+
+        {/* Achievements Section */}
+        <View style={styles.achCard}>
+          <Text style={styles.achHeading}>Achievements</Text>
+          {loadingAch ? (
+            <ActivityIndicator color={colors.brand} style={{ marginVertical: 16 }} />
+          ) : achievements.length === 0 ? (
+            <Text style={styles.achEmpty}>Complete games to earn achievements!</Text>
+          ) : (
+            achievements.map((ach) => (
+              <View key={ach.id} style={styles.achRow}>
+                <View style={styles.achIconWrap}>
+                  <Ionicons name="trophy" size={20} color={colors.white} />
+                </View>
+                <View style={styles.achInfo}>
+                  <Text style={styles.achTitle}>{ach.title || ach.name}</Text>
+                  <Text style={styles.achDesc}>{ach.desc || ach.description}</Text>
+                </View>
+                {(ach.count ?? 1) > 1 && (
+                  <View style={styles.achCountBadge}>
+                    <Text style={styles.achCountText}>{ach.count}X</Text>
+                  </View>
+                )}
+              </View>
+            ))
+          )}
+        </View>
       </ScrollView>
 
       {/* Bottom Nav */}
@@ -186,14 +245,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  brand: {
-    fontSize: 18,
-    fontWeight: '800',
-    fontStyle: 'italic',
-    color: colors.brandDark,
-    fontFamily: 'serif',
-  },
   headerBtn: { width: 36, alignItems: 'center' },
+  brand: { fontSize: 20, fontWeight: '900', color: colors.brand, letterSpacing: 1, textShadowColor: colors.brandDark, textShadowOffset: { width: 2, height: 2 }, textShadowRadius: 0 },
   headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -223,15 +276,13 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   pageTitle: {
-    fontSize: 26,
+    fontSize: 28,
     fontWeight: '900',
-    fontStyle: 'italic',
     color: colors.brand,
-    fontFamily: 'serif',
-    letterSpacing: 1.5,
+    letterSpacing: 2,
     textShadowColor: colors.brandDark,
-    textShadowOffset: { width: 1, height: 1 },
-    textShadowRadius: 1,
+    textShadowOffset: { width: 2, height: 2 },
+    textShadowRadius: 0,
   },
 
   // ── Cards ────────────────────────────────────────────────────
@@ -290,6 +341,54 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     fontFamily: 'serif',
   },
+
+  // ── Achievements ─────────────────────────────────────────────
+  achCard: {
+    backgroundColor: colors.white,
+    borderRadius: radius.xl,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    padding: spacing.md,
+    shadowColor: colors.brandDark,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  achHeading: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.text,
+    marginBottom: 12,
+    fontFamily: 'serif',
+  },
+  achEmpty: { fontSize: 13, color: colors.textMuted, textAlign: 'center', paddingVertical: 8 },
+  achRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F5EDE0',
+    borderRadius: radius.lg,
+    padding: 12,
+    marginBottom: 10,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(139,94,60,0.1)',
+  },
+  achIconWrap: {
+    width: 40, height: 40, borderRadius: 20,
+    backgroundColor: '#8B5E3C',
+    justifyContent: 'center', alignItems: 'center',
+  },
+  achInfo: { flex: 1 },
+  achTitle: { fontSize: 14, fontWeight: '800', color: colors.text, marginBottom: 2 },
+  achDesc:  { fontSize: 12, color: colors.textMuted, lineHeight: 16 },
+  achCountBadge: {
+    backgroundColor: colors.brandDark,
+    borderRadius: radius.full,
+    paddingHorizontal: 8, paddingVertical: 3,
+    minWidth: 32, alignItems: 'center',
+  },
+  achCountText: { fontSize: 12, fontWeight: '900', color: colors.white },
 
   // ── Bottom Nav ───────────────────────────────────────────────
   bottomNav: {

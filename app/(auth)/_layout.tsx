@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { Stack, Redirect } from 'expo-router';
 import { useAuth } from '../../components/src/context/AuthContext';
 

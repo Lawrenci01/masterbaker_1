@@ -16,21 +16,55 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { colors, spacing, radius } from '../../../components/src/theme';
 import { coursesApi, lessonsApi } from '../../../components/src/api/courses';
 import { useAuth } from '../../../components/src/context/AuthContext';
-import { achievementsApi } from '../../../components/src/api/progress';
 
 const IMG = {
   coin:     require('../../../assets/images/coin.png'),
-  baker:    require('../../../assets/images/baker.png'),
   gameCtrl: require('../../../assets/images/game-controller.png'),
 };
 
-const GAME_ID = 'games_list'; // Context key for activity/course level locking
+const GAME_ID = 'games_list';
 
 const FALLBACK_GAMES = [
-  { id: 'pick-right-ingredient', label: 'Pick the Right Ingredient', activityId: 'pick' },
-  { id: 'sequential-baking',     label: 'Sequential Baking',          activityId: 'seq' },
-  { id: 'spot-difference',       label: 'Spot the Difference',        activityId: 'spot' },
+  {
+    id: 'pick-right-ingredient',
+    label: 'Pick the Right Ingredient',
+    activityId: 'pick_right_ingredient',
+    icon: '🥚',
+    desc: 'Choose the correct ingredients for each pastry',
+  },
+  {
+    id: 'sequential-baking',
+    label: 'Sequential Baking',
+    activityId: 'sequential_baking',
+    icon: '📋',
+    desc: 'Arrange the baking steps in the right order',
+  },
+  {
+    id: 'spot-difference',
+    label: 'Spot the Difference',
+    activityId: 'spot_difference',
+    icon: '🔍',
+    desc: 'Find what changed between two cake images',
+  },
 ];
+
+const GAME_ICONS = {
+  'pick-right-ingredient': '🥚',
+  'sequential-baking':     '📋',
+  'spot-difference':       '🔍',
+  'pick_right_ingredient': '🥚',
+  'sequential_baking':     '📋',
+  'spot_difference':       '🔍',
+};
+
+const GAME_DESCS = {
+  'pick-right-ingredient': 'Choose the correct ingredients for each pastry',
+  'sequential-baking':     'Arrange the baking steps in the right order',
+  'spot-difference':       'Find what changed between two cake images',
+  'pick_right_ingredient': 'Choose the correct ingredients for each pastry',
+  'sequential_baking':     'Arrange the baking steps in the right order',
+  'spot_difference':       'Find what changed between two cake images',
+};
 
 const GAME_ROUTE = {
   'pick_right_ingredient': 'pick-right-ingredient',
@@ -51,14 +85,12 @@ function BottomNav({ router, activeTab }) {
       >
         <Image source={IMG.gameCtrl} style={styles.navGameImg} resizeMode="contain" />
       </TouchableOpacity>
-
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'leaderboard' && styles.navActive]}
         onPress={() => router.push('/dashboard/leaderboard')}
       >
         <MaterialCommunityIcons name="podium" size={28} color={colors.brandDark} />
       </TouchableOpacity>
-
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'profile' && styles.navActive]}
         onPress={() => router.push('/dashboard/profile')}
@@ -78,11 +110,12 @@ function BottomNav({ router, activeTab }) {
 export default function GamesListScreen() {
   const router = useRouter();
   const { courseId, path } = useLocalSearchParams();
-  const { user, coins, gameProgress } = useAuth();
+  const { coins, gameProgress } = useAuth();
   const [games,   setGames]   = useState(FALLBACK_GAMES);
   const [loading, setLoading] = useState(!!courseId);
 
-  const unlocked = gameProgress[GAME_ID] || [];
+  const unlocked   = gameProgress[GAME_ID] || [];
+  const pathLabel  = path === 'pie' ? '🥧 Pie Path' : '🎂 Cake Path';
 
   useEffect(() => {
     if (!courseId) return;
@@ -91,19 +124,24 @@ export default function GamesListScreen() {
 
   const loadActivities = async (cId) => {
     try {
-      const lessonsRaw   = await coursesApi.getLessons(cId);
-      const lessons      = Array.isArray(lessonsRaw) ? lessonsRaw : (lessonsRaw?.lessons ?? lessonsRaw?.data ?? []);
+      const lessonsRaw    = await coursesApi.getLessons(cId);
+      const lessons       = Array.isArray(lessonsRaw) ? lessonsRaw : (lessonsRaw?.lessons ?? lessonsRaw?.data ?? []);
       if (!lessons.length) return;
 
       const activitiesRaw = await lessonsApi.getActivities(lessons[0].lesson_id);
       const activities    = Array.isArray(activitiesRaw) ? activitiesRaw : (activitiesRaw?.activities ?? activitiesRaw?.data ?? []);
       if (!activities.length) return;
 
-      const mapped = activities.map((a) => ({
-        id:         GAME_ROUTE[a.activity_type] ?? a.activity_type ?? 'pick-right-ingredient',
-        label:      a.activity_name,
-        activityId: a.activity_id,
-      }));
+      const mapped = activities.map((a) => {
+        const routeId = GAME_ROUTE[a.activity_type] ?? a.activity_type ?? 'pick-right-ingredient';
+        return {
+          id:         routeId,
+          label:      a.activity_name,
+          activityId: a.activity_id,
+          icon:       GAME_ICONS[routeId] ?? '🎮',
+          desc:       GAME_DESCS[routeId] ?? 'Play to earn points!',
+        };
+      });
       setGames(mapped);
     } catch {
       // keep fallback
@@ -112,7 +150,7 @@ export default function GamesListScreen() {
     }
   };
 
-  const goToGame = (game, isUnlocked) => {
+  const goToGame = (game, isUnlocked, timeAttack = false) => {
     if (!isUnlocked) {
       Alert.alert('Locked', 'Perfectly complete the previous game to unlock this one!');
       return;
@@ -121,27 +159,30 @@ export default function GamesListScreen() {
     if (courseId)        params.set('courseId',    courseId);
     if (path)            params.set('path',        path);
     if (game.activityId) params.set('activityId',  game.activityId);
+    if (timeAttack)      params.set('timeAttack',  'true');
     router.push(`/dashboard/game-activities/${game.id}?${params.toString()}`);
   };
+
+  const firstGame = games[0];
 
   return (
     <SafeAreaView style={styles.safe}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity 
-          onPress={() => router.back()} 
+        <TouchableOpacity
+          onPress={() => router.back()}
           style={styles.headerBtn}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <Ionicons name="chevron-back" size={28} color={colors.brandDark} />
         </TouchableOpacity>
-        <Text style={styles.brand}>MasterBakes</Text>
+        <Text style={styles.brand}>MasterBaker</Text>
         <View style={styles.headerRight}>
           <View style={styles.coinBadge}>
             <Image source={IMG.coin} style={styles.coinImg} />
             <Text style={styles.coinText}>{coins}</Text>
           </View>
-          <TouchableOpacity 
+          <TouchableOpacity
             style={styles.headerBtn}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             onPress={() => router.push('/dashboard/settings')}
@@ -151,9 +192,10 @@ export default function GamesListScreen() {
         </View>
       </View>
 
-      {/* Title Row */}
-      <View style={styles.titleRow}>
+      {/* Title + Path */}
+      <View style={styles.titleBlock}>
         <Text style={styles.pageTitle}>GAME ACTIVITIES</Text>
+        <Text style={styles.pathSubtitle}>{pathLabel}</Text>
       </View>
 
       <ScrollView
@@ -161,36 +203,49 @@ export default function GamesListScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.listCard}>
-          {loading
-            ? <ActivityIndicator style={{ padding: 24 }} color={colors.brand} />
-            : games.map((game, index) => {
-                const isUnlocked = index === 0 || unlocked.includes(game.activityId || game.id);
-                return (
-                  <TouchableOpacity
-                    key={game.id + index}
-                    style={[
-                      styles.gameRow,
-                      index < games.length - 1 && styles.gameRowBorder,
-                      !isUnlocked && styles.rowLocked
-                    ]}
-                    activeOpacity={isUnlocked ? 0.82 : 1}
-                    onPress={() => goToGame(game, isUnlocked)}
-                  >
-                    <View style={styles.logoBox}>
-                      <Image source={IMG.gameCtrl} style={[styles.logoImage, !isUnlocked && { opacity: 0.4 }]} resizeMode="contain" />
-                    </View>
-                    <Text style={[styles.gameLabel, !isUnlocked && { color: colors.textMuted }]}>{game.label}</Text>
-                    {!isUnlocked && (
-                      <Ionicons name="lock-closed" size={18} color={colors.textMuted} style={{ marginRight: 16 }} />
-                    )}
-                  </TouchableOpacity>
-                );
-              })
-          }
-        </View>
+        {loading ? (
+          <ActivityIndicator style={{ padding: 24 }} color={colors.brand} />
+        ) : (
+          games.map((game, index) => {
+            const isUnlocked = index === 0 || unlocked.includes(game.activityId || game.id);
+            return (
+              <TouchableOpacity
+                key={game.id + index}
+                style={[styles.gameCard, !isUnlocked && styles.gameCardLocked]}
+                activeOpacity={isUnlocked ? 0.82 : 1}
+                onPress={() => goToGame(game, isUnlocked)}
+              >
+                <View style={[styles.iconSquare, !isUnlocked && styles.iconSquareLocked]}>
+                  <Text style={styles.iconEmoji}>{game.icon}</Text>
+                </View>
+                <View style={styles.gameInfo}>
+                  <Text style={[styles.gameLabel, !isUnlocked && { color: colors.textMuted }]}>
+                    {game.label}
+                  </Text>
+                  <Text style={styles.gameDesc}>{game.desc}</Text>
+                  <Text style={styles.gamePts}>⭐ 100 pts/correct</Text>
+                </View>
+                {!isUnlocked && (
+                  <Ionicons name="lock-closed" size={18} color={colors.textMuted} style={{ marginRight: 4 }} />
+                )}
+              </TouchableOpacity>
+            );
+          })
+        )}
 
-        <View style={styles.emptyCard} />
+        {/* TIME ATTACK */}
+        <TouchableOpacity
+          style={styles.timeAttackBtn}
+          onPress={() => firstGame && goToGame(firstGame, true, true)}
+        >
+          <Ionicons name="timer-outline" size={22} color={colors.brandDark} />
+          <View>
+            <Text style={styles.timeAttackText}>TIME ATTACK</Text>
+            <Text style={styles.timeAttackSub}>+50% bonus pts if completed in time</Text>
+          </View>
+        </TouchableOpacity>
+
+        <Text style={styles.penaltyNote}>⚠️ Try Again deducts 50% of points earned</Text>
       </ScrollView>
 
       <BottomNav router={router} activeTab="games" />
@@ -206,7 +261,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
     paddingBottom: spacing.lg,
-    gap: 16,
+    gap: 12,
   },
 
   header: {
@@ -218,126 +273,94 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  brand: {
-    fontSize: 18,
-    fontWeight: '800',
-    fontStyle: 'italic',
-    color: colors.brandDark,
-    fontFamily: 'serif',
-  },
   headerBtn: { width: 36, alignItems: 'center' },
+  brand: {
+    fontSize: 20, fontWeight: '900', color: colors.brand, letterSpacing: 1,
+    textShadowColor: colors.brandDark, textShadowOffset: { width: 2, height: 2 }, textShadowRadius: 0,
+  },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   coinBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.brandLight,
-    borderRadius: radius.full,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    gap: 4,
-    borderWidth: 1,
-    borderColor: colors.border,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: colors.brandLight,
+    borderRadius: radius.full, paddingHorizontal: 8, paddingVertical: 4, gap: 4,
+    borderWidth: 1, borderColor: colors.border,
   },
   coinImg: { width: 18, height: 18 },
   coinText: { fontSize: 13, fontWeight: '700', color: colors.brandDark },
 
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  titleBlock: {
     paddingHorizontal: spacing.md,
-    paddingTop: 14,
-    paddingBottom: 8,
+    paddingTop: 16,
+    paddingBottom: 12,
   },
   pageTitle: {
-    fontSize: 26,
-    fontWeight: '900',
-    fontStyle: 'italic',
-    color: colors.brand,
-    fontFamily: 'serif',
-    letterSpacing: 1.5,
-    textShadowColor: colors.brandDark,
-    textShadowOffset: { width: 1, height: 1 },
-    textShadowRadius: 1,
+    fontSize: 28, fontWeight: '900', color: colors.brand, letterSpacing: 2,
+    textShadowColor: colors.brandDark, textShadowOffset: { width: 2, height: 2 }, textShadowRadius: 0,
   },
+  pathSubtitle: { fontSize: 14, color: colors.textMuted, marginTop: 4 },
 
-  listCard: {
+  gameCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: colors.white,
     borderRadius: radius.xl,
     borderWidth: 1.5,
     borderColor: colors.border,
-    overflow: 'hidden',
+    padding: 14,
+    gap: 14,
     shadowColor: colors.brandDark,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.07,
     shadowRadius: 8,
-    elevation: 3,
+    elevation: 2,
   },
-  gameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-  },
-  rowLocked: { backgroundColor: '#F9F9F9' },
-  gameRowBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  logoBox: {
-    width: 68,
-    height: 68,
-    backgroundColor: colors.brandLight,
-    borderRadius: radius.lg,
-    margin: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-    overflow: 'hidden',
-  },
-  logoImage: { width: 64, height: 64 },
-  gameLabel: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.text,
-    flex: 1,
-    paddingLeft: 4,
-  },
-
-  emptyCard: {
-    height: 56,
-    backgroundColor: colors.white,
-    borderRadius: radius.xl,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-  },
-
-  bottomNav: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: colors.bg,
-  },
-  navItem: {
-    width: 56,
-    height: 56,
+  gameCardLocked: { backgroundColor: '#F9F9F9', opacity: 0.85 },
+  iconSquare: {
+    width: 58,
+    height: 58,
+    backgroundColor: colors.brandDark,
     borderRadius: radius.md,
     justifyContent: 'center',
     alignItems: 'center',
   },
+  iconSquareLocked: { backgroundColor: '#C4B0A0' },
+  iconEmoji: { fontSize: 28 },
+  gameInfo: { flex: 1, gap: 2 },
+  gameLabel: { fontSize: 15, fontWeight: '800', color: colors.text },
+  gameDesc:  { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
+  gamePts:   { fontSize: 12, fontWeight: '700', color: colors.brand, marginTop: 4 },
+
+  timeAttackBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    borderRadius: radius.full,
+    borderWidth: 2,
+    borderColor: colors.brandDark,
+    paddingVertical: 16,
+    paddingHorizontal: 24,
+    backgroundColor: 'transparent',
+    marginTop: 4,
+  },
+  timeAttackText: { fontSize: 16, fontWeight: '800', color: colors.brandDark, letterSpacing: 1 },
+  timeAttackSub:  { fontSize: 11, color: colors.textMuted, textAlign: 'center', marginTop: 2 },
+
+  penaltyNote: {
+    fontSize: 12,
+    color: colors.textMuted,
+    fontStyle: 'italic',
+    textAlign: 'center',
+    marginTop: 2,
+    marginBottom: 8,
+  },
+
+  bottomNav: {
+    flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', paddingVertical: 10,
+    borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.bg,
+  },
+  navItem: { width: 56, height: 56, borderRadius: radius.md, justifyContent: 'center', alignItems: 'center' },
   navActive: { backgroundColor: colors.brandLight },
   navGameImg: { width: 44, height: 44 },
-  navAvatarWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    overflow: 'hidden',
-    borderWidth: 1.5,
-    borderColor: colors.brand,
-  },
-  navAvatarImg: {
-    width: '100%',
-    height: '100%',
-  },
+  navAvatarWrap: { width: 32, height: 32, borderRadius: 16, overflow: 'hidden', borderWidth: 1.5, borderColor: colors.brand },
+  navAvatarImg: { width: '100%', height: '100%' },
 });

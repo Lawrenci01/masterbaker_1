@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../../components/src/context/AuthContext';
 import { colors, spacing, radius } from '../../components/src/theme';
+import { BrandTitle } from '../../components/src/ui';
 
 const IMG = {
   baker: require('../../assets/images/baker.png'),
@@ -108,7 +109,7 @@ export default function SettingsScreen() {
         >
           <Ionicons name="chevron-back" size={28} color={colors.brandDark} />
         </TouchableOpacity>
-        <Text style={styles.brand}>MasterBaker</Text>
+        <BrandTitle />
         <View style={styles.headerBtn} />
       </View>
 
@@ -242,13 +243,6 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   headerBtn: { width: 36, alignItems: 'center' },
-  brand: {
-    fontSize: 20,
-    fontWeight: '800',
-    fontStyle: 'italic',
-    color: colors.brandDark,
-    fontFamily: 'PlayfairDisplay_800ExtraBold_Italic',
-  },
 
   profileBanner: {
     backgroundColor: colors.white,

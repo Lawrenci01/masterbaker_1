@@ -20,8 +20,17 @@ export const fonts = {
   regular: 'System',
   medium: 'System',
   bold: 'System',
-  // Replace with custom font if available:
-  // title: 'Righteous-Regular',
+  brand: 'PlayfairDisplay_800ExtraBold_Italic',
+};
+
+export const brandStyle = {
+  fontSize: 20,
+  fontWeight: '900',
+  color: colors.brand,
+  letterSpacing: 1,
+  textShadowColor: colors.brandDark,
+  textShadowOffset: { width: 2, height: 2 },
+  textShadowRadius: 0,
 };
 
 export const radius = {

@@ -21,6 +21,7 @@ import {
   BackButton,
   Icon,
   Alert,
+  BrandTitle,
 } from '../../../components/src/ui';
 import { colors, spacing, radius } from '../../../components/src/theme';
 import { BAKER_BASE64 } from '../../../assets/images/bakerBase64';
@@ -86,7 +87,7 @@ export default function SignupScreen() {
       <View style={styles.flex}>
         <ScrollView contentContainerStyle={styles.scroll}>
           <View style={styles.topRow}>
-            <Text style={styles.brandTitle}>MasterBaker</Text>
+            <BrandTitle />
           </View>
           <View style={styles.card}>
             <SuccessCard
@@ -115,7 +116,7 @@ export default function SignupScreen() {
 
         {/* Brand header — compact on signup */}
         <View style={styles.topRow}>
-          <Text style={styles.brandTitle}>MasterBaker</Text>
+          <BrandTitle />
         </View>
 
         <View style={styles.card}>
@@ -224,14 +225,6 @@ const styles = StyleSheet.create({
   topRow: {
     alignItems: 'center',
     marginBottom: spacing.lg,
-  },
-  brandTitle: {
-    fontSize: 30,
-    fontWeight: '800',
-    color: colors.brandDark,
-    fontStyle: 'italic',
-    letterSpacing: 1,
-    fontFamily: 'serif',
   },
   card: {
     backgroundColor: colors.white,

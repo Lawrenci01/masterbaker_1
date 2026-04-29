@@ -55,3 +55,18 @@ export const get  = (endpoint)         => request(endpoint, { method: 'GET' });
 export const post = (endpoint, body)   => request(endpoint, { method: 'POST',  body: JSON.stringify(body) });
 export const put  = (endpoint, body)   => request(endpoint, { method: 'PUT',   body: JSON.stringify(body) });
 export const del  = (endpoint)         => request(endpoint, { method: 'DELETE' });
+
+// Multipart upload — does NOT set Content-Type so fetch can include the boundary automatically
+export const postFormData = async (endpoint, formData, retry = true) => {
+  const accessToken = await AsyncStorage.getItem('accessToken');
+  const headers = accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
+  const res = await fetch(`${BASE_URL}${endpoint}`, { method: 'POST', headers, body: formData });
+  if (res.status === 401 && retry) {
+    const refreshed = await attemptRefresh();
+    if (refreshed) return postFormData(endpoint, formData, false);
+    throw new Error('SESSION_EXPIRED');
+  }
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Something went wrong.');
+  return data;
+};

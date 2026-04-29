@@ -3,44 +3,76 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authApi } from '../api/auth';
 import { gamificationApi, progressApi } from '../api/progress';
+import { usersApi } from '../api/users';
 
 const AuthContext = createContext(null);
 
-const COINS_KEY    = 'userCoins';
-const USER_KEY     = 'userData';
-const PROGRESS_KEY = 'gameProgress';
-const AVATAR_KEY   = 'custom_profile_image';
+const USER_KEY = 'userData';
+
+// All data keys are scoped to the user's ID so data never bleeds between accounts.
+const coinsKey    = (uid) => `userCoins_${uid}`;
+const progressKey = (uid) => `gameProgress_${uid}`;
+const avatarKey   = (uid) => `custom_profile_image_${uid}`;
+
+const getUserId = (u) => u?.id ?? u?.user_id ?? u?.student_id ?? u?.uid ?? null;
 
 export function AuthProvider({ children }) {
-  const [user, setUser]       = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [coins, setCoins]     = useState(0);
-  const [gameProgress, setGameProgress] = useState({}); // { gameId: [unlockedLevelIds] }
+  const [user,         setUser]         = useState(null);
+  const [loading,      setLoading]      = useState(true);
+  const [coins,        setCoins]        = useState(0);
+  const [gameProgress, setGameProgress] = useState({});
   const [profileImage, setProfileImage] = useState(null);
 
-  const saveCoins = async (pts) => {
-    setCoins(pts);
-    await AsyncStorage.setItem(COINS_KEY, String(pts));
+  // Fetch fresh user data from server, update cache and profile image
+  const fetchUser = async (uid) => {
+    try {
+      const res  = await usersApi.getMe();
+      const fresh = res?.data ?? res?.user ?? res;
+      if (!fresh || !getUserId(fresh)) return;
+      setUser(fresh);
+      await AsyncStorage.setItem(USER_KEY, JSON.stringify(fresh));
+      // Only update profile image if user has no local override
+      const localImg = uid ? await AsyncStorage.getItem(avatarKey(uid)) : null;
+      if (!localImg) {
+        const serverImg =
+          fresh.profile_image_url ?? fresh.profile_image ??
+          fresh.avatar_url        ?? fresh.avatar         ?? null;
+        if (serverImg) {
+          setProfileImage(serverImg);
+          if (uid) await AsyncStorage.setItem(avatarKey(uid), serverImg);
+        }
+      }
+    } catch {}
   };
 
-  const fetchCoins = async () => {
+  const saveCoins = async (pts, uid) => {
+    setCoins(pts);
+    if (uid) await AsyncStorage.setItem(coinsKey(uid), String(pts));
+  };
+
+  const fetchCoins = async (uid) => {
     try {
-      const g = await gamificationApi.getPoints();
+      const g   = await gamificationApi.getPoints();
       const raw = g?.data ?? g;
       const pts = raw?.points ?? raw?.total_points ?? raw?.score ?? raw?.coins ?? 0;
-      await saveCoins(pts);
+      await saveCoins(pts, uid);
     } catch {
-      const stored = await AsyncStorage.getItem(COINS_KEY);
-      if (stored !== null) setCoins(Number(stored));
+      if (uid) {
+        const stored = await AsyncStorage.getItem(coinsKey(uid));
+        if (stored !== null) setCoins(Number(stored));
+      }
     }
   };
 
-  const fetchProgress = async () => {
+  const fetchProgress = async (uid) => {
+    // First hydrate from local storage so UI is instant
     try {
-      const stored = await AsyncStorage.getItem(PROGRESS_KEY);
-      if (stored) setGameProgress(JSON.parse(stored));
+      if (uid) {
+        const stored = await AsyncStorage.getItem(progressKey(uid));
+        if (stored) setGameProgress(JSON.parse(stored));
+      }
     } catch {}
-    // Pull server progress and merge (server wins for newly unlocked levels)
+    // Then merge server progress (server wins for newly unlocked levels)
     try {
       const res = await progressApi.getMyProgress();
       const raw = res?.data ?? res;
@@ -51,42 +83,45 @@ export function AuthProvider({ children }) {
           for (const [gameId, levels] of Object.entries(serverProgress)) {
             if (Array.isArray(levels)) {
               const existing = merged[gameId] || [];
-              const combined = Array.from(new Set([...existing, ...levels]));
-              merged[gameId] = combined;
+              merged[gameId] = Array.from(new Set([...existing, ...levels]));
             }
           }
-          AsyncStorage.setItem(PROGRESS_KEY, JSON.stringify(merged));
+          if (uid) AsyncStorage.setItem(progressKey(uid), JSON.stringify(merged));
           return merged;
         });
       }
     } catch {}
   };
 
-  // Restore session from AsyncStorage on app start — no API call needed
+  // Restore session on app start
   useEffect(() => {
     (async () => {
       try {
-        const results = await AsyncStorage.multiGet([
-          'accessToken', 
-          USER_KEY, 
-          COINS_KEY, 
-          PROGRESS_KEY,
-          AVATAR_KEY
+        const [[, accessToken], [, savedUser]] = await AsyncStorage.multiGet([
+          'accessToken',
+          USER_KEY,
         ]);
-        const accessToken = results[0][1];
-        const savedUser   = results[1][1];
-        const storedCoins = results[2][1];
-        const storedProg  = results[3][1];
-        const storedImg   = results[4][1];
-
-        if (storedCoins !== null) setCoins(Number(storedCoins));
-        if (storedProg  !== null) setGameProgress(JSON.parse(storedProg));
-        if (storedImg   !== null) setProfileImage(storedImg);
 
         if (accessToken && savedUser) {
-          setUser(JSON.parse(savedUser));
-          fetchCoins();
-          fetchProgress(); // merge server progress on every authenticated app start
+          const parsedUser = JSON.parse(savedUser);
+          const uid = getUserId(parsedUser);
+          setUser(parsedUser);
+
+          if (uid) {
+            const [[, storedCoins], [, storedProg], [, storedImg]] =
+              await AsyncStorage.multiGet([coinsKey(uid), progressKey(uid), avatarKey(uid)]);
+            if (storedCoins !== null) setCoins(Number(storedCoins));
+            if (storedProg  !== null) setGameProgress(JSON.parse(storedProg));
+            const backendImg =
+              parsedUser.profile_image_url ?? parsedUser.profile_image ??
+              parsedUser.avatar_url        ?? parsedUser.avatar         ?? null;
+            const imgToUse = storedImg ?? backendImg;
+            if (imgToUse) setProfileImage(imgToUse);
+          }
+
+          fetchCoins(uid);
+          fetchProgress(uid);
+          fetchUser(uid);
         }
       } catch {
         await AsyncStorage.multiRemove(['accessToken', 'refreshToken', USER_KEY]);
@@ -99,77 +134,110 @@ export function AuthProvider({ children }) {
   const login = async (email, password) => {
     const data = await authApi.login(email, password);
 
-    // Support various token field names the backend may use
     const access  = data.accessToken  || data.token  || data.access_token;
     const refresh = data.refreshToken || data.refresh || data.refresh_token;
     if (access)  await AsyncStorage.setItem('accessToken',  access);
     if (refresh) await AsyncStorage.setItem('refreshToken', refresh);
 
-    // Extract user object from login response (no separate /me call needed)
-    const me = data.user ?? data.student ?? data.teacher ?? data.data ?? data;
+    const me  = data.user ?? data.student ?? data.teacher ?? data.data ?? data;
+    const uid = getUserId(me);
     await AsyncStorage.setItem(USER_KEY, JSON.stringify(me));
+
+    // Clear previous user's in-memory state before loading new user's data
+    setGameProgress({});
+    setProfileImage(null);
+    setCoins(0);
     setUser(me);
 
     const loginPts =
-      me?.points ?? me?.total_points ?? me?.score ?? me?.coins ??
+      me?.points   ?? me?.total_points   ?? me?.score   ?? me?.coins   ??
       data?.points ?? data?.total_points ?? data?.score ?? data?.coins ?? null;
+    if (loginPts !== null) await saveCoins(Number(loginPts), uid);
 
-    if (loginPts !== null) {
-      await saveCoins(Number(loginPts));
+    // Load this user's avatar — prefer local (custom), fall back to backend-stored URL
+    if (uid) {
+      const savedImg = await AsyncStorage.getItem(avatarKey(uid));
+      const backendImg =
+        me.profile_image_url ?? me.profile_image ??
+        me.avatar_url        ?? me.avatar         ?? null;
+      const imgToUse = savedImg ?? backendImg;
+      if (imgToUse) setProfileImage(imgToUse);
     }
 
-    // Restore profile image in case state was cleared by a navigation/remount
-    const savedImg = await AsyncStorage.getItem(AVATAR_KEY);
-    if (savedImg) setProfileImage(savedImg);
-
-    fetchCoins();
-    fetchProgress(); // syncs game progress from server on login
+    fetchCoins(uid);
+    fetchProgress(uid);
+    fetchUser(uid);
     return me;
   };
 
   const logout = async () => {
-    // Keep PROGRESS_KEY and AVATAR_KEY — progress and profile pic belong to the user's device
     await AsyncStorage.multiRemove(['accessToken', 'refreshToken', USER_KEY]);
+    // Reset all in-memory state so the next user sees a clean slate
     setUser(null);
     setCoins(0);
+    setGameProgress({});
+    setProfileImage(null);
   };
 
   const addCoins = (amount) => {
+    const uid = getUserId(user);
     setCoins((prev) => {
       const next = prev + amount;
-      AsyncStorage.setItem(COINS_KEY, String(next));
-      // Sync earned points to backend (fire-and-forget)
+      if (uid) AsyncStorage.setItem(coinsKey(uid), String(next));
       gamificationApi.completeLesson({ points_earned: amount, source: 'game_activity' }).catch(() => {});
       return next;
     });
   };
 
   const unlockLevel = async (gameId, levelId) => {
+    const uid = getUserId(user);
     setGameProgress((prev) => {
       const current = prev[gameId] || [];
       if (current.includes(levelId)) return prev;
       const next = { ...prev, [gameId]: [...current, levelId] };
-      AsyncStorage.setItem(PROGRESS_KEY, JSON.stringify(next));
-      // Sync progress to backend (fire-and-forget)
+      if (uid) AsyncStorage.setItem(progressKey(uid), JSON.stringify(next));
       progressApi.updateProgress({ game_progress: next }).catch(() => {});
       return next;
     });
   };
 
   const updateProfileImage = async (uri) => {
+    const uid = getUserId(user);
     setProfileImage(uri);
+
+    let urlToStore = uri;
+
+    // Try to upload to server so the image persists across devices
     if (uri) {
-      await AsyncStorage.setItem(AVATAR_KEY, uri);
-    } else {
-      await AsyncStorage.removeItem(AVATAR_KEY);
+      try {
+        const formData = new FormData();
+        formData.append('avatar', { uri, name: 'avatar.jpg', type: 'image/jpeg' });
+        const res = await usersApi.uploadAvatar(formData);
+        const remoteUrl =
+          res?.data?.profile_image_url ?? res?.data?.url ??
+          res?.profile_image_url       ?? res?.url       ?? null;
+        if (remoteUrl) {
+          urlToStore = remoteUrl;
+          setProfileImage(remoteUrl);
+        }
+      } catch {}
+    }
+
+    if (uid) {
+      if (urlToStore) {
+        await AsyncStorage.setItem(avatarKey(uid), urlToStore);
+      } else {
+        await AsyncStorage.removeItem(avatarKey(uid));
+      }
     }
   };
 
   return (
-    <AuthContext.Provider value={{ 
+    <AuthContext.Provider value={{
       user, loading, coins, gameProgress, profileImage,
-      login, logout, setUser, 
-      refreshCoins: fetchCoins, addCoins, unlockLevel, updateProfileImage
+      login, logout, setUser,
+      refreshCoins: () => fetchCoins(getUserId(user)),
+      addCoins, unlockLevel, updateProfileImage,
     }}>
       {children}
     </AuthContext.Provider>

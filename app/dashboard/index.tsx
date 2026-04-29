@@ -13,6 +13,7 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, spacing, radius } from '../../components/src/theme';
+import { BrandTitle } from '../../components/src/ui';
 import { useAuth } from '../../components/src/context/AuthContext';
 import { coursesApi } from '../../components/src/api/courses';
 import { gamificationApi } from '../../components/src/api/progress';
@@ -142,7 +143,7 @@ export default function DashboardScreen() {
       {/* ── Header ─────────────────────────────────────── */}
       <View style={styles.header}>
         <View style={{ width: 36 }} />
-        <Text style={styles.brand}>MasterBaker</Text>
+        <BrandTitle />
         <View style={styles.headerRight}>
           <View style={styles.coinBadge}>
             <Image source={IMG.coin} style={styles.coinImg} />
@@ -288,11 +289,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.brandDark,
     fontFamily: 'PlayfairDisplay_700Bold',
-  },
-  brand: {
-    fontSize: 20,
-    fontFamily: 'PlayfairDisplay_800ExtraBold_Italic',
-    color: colors.brandDark,
   },
   headerBtn: { width: 36, alignItems: 'center' },
 

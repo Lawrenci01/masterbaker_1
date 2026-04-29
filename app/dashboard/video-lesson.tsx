@@ -1,11 +1,11 @@
 // @ts-nocheck
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
   TouchableOpacity,
   StyleSheet,
-  Modal,
+  ScrollView,
   ActivityIndicator,
   Image,
   TextInput,
@@ -13,11 +13,16 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Video, ResizeMode } from 'expo-av';
+import YoutubePlayer from 'react-native-youtube-iframe';
+import CoinAnimation from '../../components/src/CoinAnimation';
 import { colors, spacing, radius } from '../../components/src/theme';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { studentApi } from '../../components/src/api/student';
-import { gamificationApi } from '../../components/src/api/progress';
+import { gamificationApi, achievementsApi } from '../../components/src/api/progress';
 import { useAuth } from '../../components/src/context/AuthContext';
+
+const getUserId = (u) => u?.id ?? u?.user_id ?? u?.student_id ?? u?.uid ?? null;
+const achKey    = (uid) => uid ? `userAchievements_${uid}` : 'userAchievements';
 
 const IMG = {
   coin:  require('../../assets/images/coin.png'),
@@ -29,7 +34,7 @@ const mapType = (t = '') => {
   const s = t.toLowerCase();
   if (s.includes('true') || s.includes('false') || s === 'true_false') return 'true_false';
   if (s.includes('multiple') || s.includes('choice'))                   return 'multiple_choice';
-  if (s.includes('fill') || s.includes('blank'))                        return 'fill_blank';
+  if (s.includes('fill') || s.includes('blank') || s.includes('identification')) return 'fill_blank';
   if (s.includes('match'))                                               return 'matching';
   return 'multiple_choice';
 };
@@ -41,58 +46,86 @@ const parseLean = (data) => {
   // ── Video URL ──────────────────────────────────────────
   let videoUrl = raw?.video_url ?? raw?.video_link ?? raw?.url ?? raw?.link ?? null;
   if (!videoUrl) {
-    // nested { video: { url | video_url | link } }
     const vObj = raw?.video;
     if (vObj && typeof vObj === 'object') {
       videoUrl = vObj.url ?? vObj.video_url ?? vObj.video_link ?? vObj.link ?? null;
     }
   }
   if (!videoUrl) {
-    // { videos: [ { url | video_url | ... } ] }
     const vArr = Array.isArray(raw?.videos) ? raw.videos : null;
     if (vArr?.length) {
       const v = vArr[0];
-      videoUrl = v.url ?? v.video_url ?? v.video_link ?? v.link ?? null;
+      videoUrl = v.video_url ?? v.url ?? v.video_link ?? v.link ?? null;
     }
   }
 
-  const title = raw?.title ?? raw?.activity_name ?? raw?.name ?? raw?.lesson_title ?? 'Lesson';
+  const title      = raw?.title ?? raw?.activity_name ?? raw?.name ?? raw?.lesson_title ?? 'Lesson';
+  const activityId = raw?.activity_id ?? null;
 
   // ── Checkpoints / questions ───────────────────────────
   const cpList =
-    (Array.isArray(raw?.checkpoints)    ? raw.checkpoints    : null) ??
-    (Array.isArray(raw?.questions)       ? raw.questions       : null) ??
-    (Array.isArray(raw?.data?.checkpoints) ? raw.data.checkpoints : null) ??
-    (Array.isArray(raw)                  ? raw                : []);
+    (Array.isArray(raw?.checkpoints)        ? raw.checkpoints        : null) ??
+    (Array.isArray(raw?.questions)          ? raw.questions          : null) ??
+    (Array.isArray(raw?.data?.checkpoints)  ? raw.data.checkpoints  : null) ??
+    (Array.isArray(raw)                     ? raw                    : []);
 
-  const checkpoints = cpList.map((cp, i) => ({
-    id:        cp.id ?? cp.checkpoint_id ?? cp.quiz_id ?? i,
-    timestamp: cp.timestamp ?? cp.time ?? cp.checkpoint_time ?? cp.stop_time ?? (i + 1) * 30,
-    type:      mapType(cp.type ?? cp.question_type ?? ''),
-    title:     cp.title ?? `Checkpoint #${i + 1}`,
-    question:  cp.question ?? cp.question_text ?? '',
-    answer:    cp.correct_answer ?? cp.answer ?? '',
-    choices:   cp.choices ?? cp.options ?? null,
-    pairs:     cp.pairs ?? null,
-  }));
+  const checkpoints = [];
+
+  cpList.forEach((cp, cpIdx) => {
+    const nestedQs = Array.isArray(cp.questions) ? cp.questions : [];
+
+    if (nestedQs.length) {
+      // New API: checkpoint has nested questions[], options are {option_id, option_text} objects
+      nestedQs.forEach((q, qIdx) => {
+        const rawOpts = Array.isArray(q.options) ? q.options : [];
+        // Keep {id, text} so we can submit option_id to the API
+        const choices = rawOpts.length
+          ? rawOpts.map(o => typeof o === 'object'
+              ? { id: o.option_id ?? null, text: o.option_text ?? String(o) }
+              : { id: null, text: String(o) })
+          : null;
+        checkpoints.push({
+          id:           q.question_id ?? `${cpIdx}-${qIdx}`,
+          checkpointId: cp.checkpoint_id ?? cp.id,
+          questionId:   q.question_id,
+          activityId,
+          orderIndex:   cp.order_index ?? cpIdx + 1,
+          timestamp:    (cp.order_index ?? cpIdx + 1) * 30,
+          type:         mapType(q.question_type ?? q.type ?? ''),
+          title:        cp.title ?? `Checkpoint #${cpIdx + 1}`,
+          question:     q.question_text ?? q.question ?? '',
+          answer:       q.correct_answer ?? q.answer ?? '',
+          choices,
+          pairs:        q.pairs ?? null,
+        });
+      });
+    } else {
+      // Old/flat format: question fields directly on cp
+      const rawOpts = Array.isArray(cp.options) ? cp.options : null;
+      const choices = rawOpts
+        ? rawOpts.map(o => typeof o === 'object'
+            ? { id: o.option_id ?? null, text: o.option_text ?? String(o) }
+            : { id: null, text: String(o) })
+        : (cp.choices ?? null);
+      checkpoints.push({
+        id:           cp.id ?? cp.checkpoint_id ?? cp.quiz_id ?? cpIdx,
+        checkpointId: cp.checkpoint_id ?? cp.id,
+        questionId:   cp.question_id ?? null,
+        activityId,
+        orderIndex:   cp.order_index ?? cpIdx + 1,
+        timestamp:    cp.timestamp ?? cp.time ?? cp.checkpoint_time ?? cp.stop_time ?? (cpIdx + 1) * 30,
+        type:         mapType(cp.type ?? cp.question_type ?? ''),
+        title:        cp.title ?? `Checkpoint #${cpIdx + 1}`,
+        question:     cp.question ?? cp.question_text ?? '',
+        answer:       cp.correct_answer ?? cp.answer ?? '',
+        choices,
+        pairs:        cp.pairs ?? null,
+      });
+    }
+  });
 
   console.log('[parseLean] videoUrl:', videoUrl, '| checkpoints:', checkpoints.length);
-  return { videoUrl, title, checkpoints };
-};
-
-// Kept for backwards-compat if called directly
-const parseCheckpoints = (data) => {
-  const list = Array.isArray(data) ? data : (data?.data ?? data?.checkpoints ?? data?.questions ?? []);
-  return list.map((cp, i) => ({
-    id:        cp.id ?? cp.checkpoint_id ?? cp.quiz_id ?? i,
-    timestamp: cp.timestamp ?? cp.time ?? cp.checkpoint_time ?? cp.stop_time ?? (i + 1) * 30,
-    type:      mapType(cp.type ?? cp.question_type ?? ''),
-    title:     cp.title ?? `Checkpoint #${i + 1}`,
-    question:  cp.question ?? cp.question_text ?? '',
-    answer:    cp.correct_answer ?? cp.answer ?? '',
-    choices:   cp.choices ?? cp.options ?? null,
-    pairs:     cp.pairs ?? null,
-  }));
+  return { videoUrl, title, checkpoints, activityId };
 };
 
 const checkLocal = (cp, answer) => {
@@ -106,73 +139,53 @@ const checkLocal = (cp, answer) => {
 
 function MultipleChoice({ checkpoint, onAnswer }) {
   const [selected, setSelected] = useState(null);
-  const norm = (s) => String(s ?? '').trim().toLowerCase();
   const choices = checkpoint.choices ?? [];
-  const correctIdx = choices.findIndex(c => norm(c) === norm(checkpoint.answer));
 
   const handle = (choice, i) => {
     if (selected !== null) return;
     setSelected(i);
-    setTimeout(() => onAnswer(choice), 900);
+    // Submit text as per PDF example (given_answer: "45 Minutes")
+    const val = typeof choice === 'object' ? (choice.text ?? choice.id) : choice;
+    setTimeout(() => onAnswer(val), 350);
   };
 
   return (
-    <View>
-      <Text style={styles.questionText}>{checkpoint.question}</Text>
-      <View style={styles.choiceGrid}>
-        {choices.map((c, i) => {
-          const revealed = selected !== null;
-          return (
-            <TouchableOpacity
-              key={i}
-              style={[
-                styles.choiceBtn,
-                revealed && i === correctIdx          && styles.choiceCorrect,
-                revealed && selected === i && i !== correctIdx && styles.choiceWrong,
-              ]}
-              onPress={() => handle(c, i)}
-              disabled={selected !== null}
-            >
-              <Text style={styles.choiceText}>{c}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+    <View style={styles.choiceGrid}>
+      {choices.map((c, i) => (
+        <TouchableOpacity
+          key={i}
+          style={[styles.choiceBtn, selected === i && styles.choiceSelected]}
+          onPress={() => handle(c, i)}
+          disabled={selected !== null}
+        >
+          <Text style={styles.choiceText}>{c?.text ?? c}</Text>
+        </TouchableOpacity>
+      ))}
     </View>
   );
 }
 
 function TrueFalse({ checkpoint, onAnswer }) {
   const [selected, setSelected] = useState(null);
-  const correctStr = String(checkpoint.answer ?? '').toLowerCase();
 
   const handle = (val) => {
+    if (selected !== null) return;
     setSelected(val);
-    setTimeout(() => onAnswer(val ? 'true' : 'false'), 700);
+    setTimeout(() => onAnswer(val ? 'true' : 'false'), 350);
   };
 
   return (
-    <View>
-      <Text style={styles.questionText}>{checkpoint.question}</Text>
-      <View style={styles.tfRow}>
-        {[true, false].map((val) => {
-          const str     = val ? 'true' : 'false';
-          const correct = str === correctStr;
-          return (
-            <TouchableOpacity
-              key={str}
-              style={[
-                styles.tfBtn,
-                selected === val && (correct ? styles.choiceCorrect : styles.choiceWrong),
-              ]}
-              onPress={() => handle(val)}
-              disabled={selected !== null}
-            >
-              <Text style={styles.tfText}>{val ? 'True' : 'False'}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+    <View style={styles.tfRow}>
+      {[true, false].map((val) => (
+        <TouchableOpacity
+          key={String(val)}
+          style={[styles.tfBtn, selected === val && styles.choiceSelected]}
+          onPress={() => handle(val)}
+          disabled={selected !== null}
+        >
+          <Text style={styles.tfText}>{val ? 'True' : 'False'}</Text>
+        </TouchableOpacity>
+      ))}
     </View>
   );
 }
@@ -180,26 +193,17 @@ function TrueFalse({ checkpoint, onAnswer }) {
 function FillBlank({ checkpoint, onAnswer }) {
   const [text,      setText]      = useState('');
   const [submitted, setSubmitted] = useState(false);
-  const [feedback,  setFeedback]  = useState(null);
 
   const handle = () => {
     if (!text.trim() || submitted) return;
-    const correct    = String(checkpoint.answer ?? '').trim().toLowerCase();
-    const isCorrect  = text.trim().toLowerCase() === correct;
     setSubmitted(true);
-    setFeedback(isCorrect ? 'correct' : 'wrong');
-    setTimeout(() => onAnswer(text.trim()), 900);
+    setTimeout(() => onAnswer(text.trim()), 350);
   };
 
   return (
     <View>
-      <Text style={styles.questionText}>{checkpoint.question}</Text>
       <TextInput
-        style={[
-          styles.fillInput,
-          feedback === 'correct' && { borderColor: colors.success, backgroundColor: '#E8F8F0' },
-          feedback === 'wrong'   && { borderColor: colors.error,   backgroundColor: '#FEF2F2' },
-        ]}
+        style={[styles.fillInput, submitted && { borderColor: colors.brand, backgroundColor: colors.brandLight }]}
         value={text}
         onChangeText={setText}
         placeholder="Type your answer…"
@@ -208,11 +212,6 @@ function FillBlank({ checkpoint, onAnswer }) {
         onSubmitEditing={handle}
         editable={!submitted}
       />
-      {feedback && (
-        <Text style={[styles.feedbackText, { color: feedback === 'correct' ? colors.success : colors.error }]}>
-          {feedback === 'correct' ? '✓ Correct!' : `✗ Answer: ${checkpoint.answer}`}
-        </Text>
-      )}
       <TouchableOpacity
         style={[styles.submitBtn, submitted && { opacity: 0.5 }]}
         onPress={handle}
@@ -282,16 +281,27 @@ function Matching({ checkpoint, onAnswer }) {
 }
 
 // ─── Result Screen ────────────────────────────────────────────────────────────
-function ResultScreen({ score, total, coins, user, onRetry, onHome }) {
+function ResultScreen({ score, total, passed, coins, user, summary, onRetry, onHome }) {
+  const [showCoins, setShowCoins] = useState(true);
+
   const raw  = user?.name ?? user?.firstname ?? user?.firstName ?? '';
   const name = (!raw || raw.toLowerCase() === 'null' || raw.toLowerCase() === 'undefined')
     ? 'Chef'
     : raw.split(' ')[0];
+
+  // Use summary from API if available
+  const displayScore  = summary?.score ?? `${score}/${total}`;
+  const displayPassed = summary?.passed ?? passed;
+  const correctCount  = summary?.correct ?? score;
+  const totalCount    = summary?.total_questions ?? total;
+
   return (
     <SafeAreaView style={styles.safe}>
+      {showCoins && <CoinAnimation onFinish={() => setShowCoins(false)} />}
+
       <View style={styles.header}>
-        <TouchableOpacity 
-          style={styles.headerBtn} 
+        <TouchableOpacity
+          style={styles.headerBtn}
           onPress={onHome}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
@@ -303,13 +313,33 @@ function ResultScreen({ score, total, coins, user, onRetry, onHome }) {
 
       <View style={styles.resultWrapper}>
         <View style={styles.resultCard}>
-          <Text style={styles.resultTitle}>Result</Text>
+          <Text style={styles.resultTitle}>Activity Result</Text>
+
           <View style={styles.resultCircle}>
-            <Text style={styles.resultScore}>{score}/{total}</Text>
+            <Text style={styles.resultScore}>{displayScore}</Text>
           </View>
+
+          {displayPassed && (
+            <View style={styles.achievementBadge}>
+              <View style={styles.achIconWrap}>
+                <Ionicons name="trophy" size={20} color={colors.white} />
+              </View>
+              <View style={styles.achInfo}>
+                <Text style={styles.achTitle}>Activity Completed!</Text>
+                <Text style={styles.achDesc}>You passed with {correctCount} correct answers.</Text>
+              </View>
+            </View>
+          )}
+
           <View style={styles.pointsBox}>
-            <Text style={styles.pointsText}>Points Earned: {score * 20}</Text>
+            <Text style={styles.pointsText}>Points Earned: {correctCount * 20}</Text>
+            {summary?.percentage != null && (
+              <Text style={[styles.pointsText, { fontSize: 13, marginTop: 4, color: colors.textMuted }]}>
+                Accuracy: {summary.percentage}%
+              </Text>
+            )}
           </View>
+
           <TouchableOpacity style={styles.retryBtn} onPress={onRetry}>
             <Text style={styles.retryText}>Try again</Text>
           </TouchableOpacity>
@@ -335,27 +365,107 @@ function ResultScreen({ score, total, coins, user, onRetry, onHome }) {
   );
 }
 
+const getYouTubeId = (url) => {
+  if (!url) return null;
+  const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
+  const match = url.match(regExp);
+  return (match && match[2].length === 11) ? match[2] : url;
+};
+
+const BREAD_MAKING_CHECKPOINTS = [
+  // Checkpoint 1: Major Ingredients in Baking (2:10)
+  { id: 'q1', timestamp: 130, type: 'fill_blank', title: 'Major Ingredients', question: 'According to the video, what is the most common type of flour used in bread making because of its high protein content?', answer: 'Bread Flour' },
+  { id: 'q2', timestamp: 130, type: 'multiple_choice', title: 'Major Ingredients', question: 'Which ingredient is described as providing the "sweetness" and helping the crust brown through caramelization?', choices: ['Yeast', 'Sugar', 'Salt', 'Shortening'], answer: 'Sugar' },
+  { id: 'q3', timestamp: 130, type: 'true_false', title: 'Major Ingredients', question: 'The video states that "shortening" is used to make the baked product tender and flaky.', answer: 'true' },
+  
+  // Checkpoint 2: Minor Ingredients and Leavening (3:20)
+  { id: 'q4', timestamp: 200, type: 'fill_blank', title: 'Minor Ingredients', question: 'What is the biological leavening agent mentioned in the video that produces carbon dioxide to make the dough rise?', answer: 'Yeast' },
+  { id: 'q5', timestamp: 200, type: 'multiple_choice', title: 'Minor Ingredients', question: 'What is the primary function of salt in the dough, as explained in the lesson?', choices: ['To make the dough rise faster', 'To provide the main structure', 'To control the rate of yeast fermentation and improve flavor', 'To add yellow color to the bread'], answer: 'To control the rate of yeast fermentation and improve flavor' },
+  { id: 'q6', timestamp: 200, type: 'true_false', title: 'Minor Ingredients', question: 'Water is the only liquid ingredient mentioned that can be used to hydrate the flour.', answer: 'false' },
+
+  // Checkpoint 3: Tools, Equipment, and Measuring (4:45)
+  { id: 'q7', timestamp: 285, type: 'fill_blank', title: 'Tools & Equipment', question: 'What is the specific name for the cabinet-like equipment used to provide a warm, humid environment for dough fermentation?', answer: 'Proofer' },
+  { id: 'q8', timestamp: 285, type: 'multiple_choice', title: 'Tools & Equipment', question: 'When measuring dry ingredients like flour, what does the video demonstrate you should use to level off the top of the cup?', choices: ['Your finger', 'A spoon', 'A spatula or straight-edged knife', 'A measuring tape'], answer: 'A spatula or straight-edged knife' },
+  { id: 'q9', timestamp: 285, type: 'true_false', title: 'Tools & Equipment', question: '"Mise en place" is a French term shown in the video that means having all your tools and ingredients ready before you start.', answer: 'true' },
+
+  // Checkpoint 4: Safety and Sanitation (5:12)
+  { id: 'q10', timestamp: 312, type: 'fill_blank', title: 'Safety & Sanitation', question: 'To prevent physical contamination, what item should a baker wear on their head according to the hygiene segment?', answer: 'Hairnet' },
+];
+
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 export default function VideoLessonScreen() {
   const router = useRouter();
   const { user, coins, addCoins } = useAuth();
   const { activityId, courseId, path } = useLocalSearchParams();
 
-  const [loading,     setLoading]     = useState(true);
-  const [title,       setTitle]       = useState('');
-  const [videoUrl,    setVideoUrl]    = useState(null);
-  const [checkpoints, setCheckpoints] = useState([]);
-  const [activeCpIdx, setActiveCpIdx] = useState(null);
-  const [answeredIds, setAnsweredIds] = useState([]);
-  const [score,       setScore]       = useState(0);
-  const [showResult,  setShowResult]  = useState(false);
+  const [loading,             setLoading]             = useState(true);
+  const [title,               setTitle]               = useState('');
+  const [videoUrl,            setVideoUrl]            = useState(null);
+  const [videoId,             setVideoId]             = useState(null);
+  const [checkpoints,         setCheckpoints]         = useState([]);
+  const [activeCpIdx,         setActiveCpIdx]         = useState(null);
+  const [answeredIds,         setAnsweredIds]         = useState([]);
+  const [score,               setScore]               = useState(0);
+  const [showResult,          setShowResult]          = useState(false);
+  const [passed,              setPassed]              = useState(false);
+  const [summary,             setSummary]             = useState(null);
+  const [resolvedActivityId,  setResolvedActivityId]  = useState(null);
+  const [videoDuration,       setVideoDuration]       = useState(0);
+  const [currentPosSec,       setCurrentPosSec]       = useState(0);
+  const [playing,             setPlaying]             = useState(false);
 
-  const videoRef       = useRef(null);
-  const scoreRef       = useRef(0);
-  const shownRef       = useRef(new Set());   // checkpoint IDs already triggered
-  const checkpointsRef = useRef([]);          // stable ref for the playback callback
+  const playerRef       = useRef(null);
+  const scoreRef        = useRef(0);
+  const shownRef        = useRef(new Set());
+  const checkpointsRef  = useRef([]);
+  const durationSetRef  = useRef(false);
+  const finishLessonRef = useRef(null);
 
   useEffect(() => { checkpointsRef.current = checkpoints; }, [checkpoints]);
+
+  // Sync checkpoints by polling YouTube player time
+  useEffect(() => {
+    let interval;
+    if (playing && !showResult) {
+      interval = setInterval(async () => {
+        if (!playerRef.current) return;
+        try {
+          const currentTime = await playerRef.current.getCurrentTime();
+          setCurrentPosSec(currentTime);
+
+          if (!durationSetRef.current) {
+            const dur = await playerRef.current.getDuration();
+            if (dur > 0) {
+              durationSetRef.current = true;
+              setVideoDuration(dur);
+              // Calculate timestamps if not provided by API
+              const cps = checkpointsRef.current;
+              if (cps.length > 0) {
+                const updated = cps.map(cp => ({
+                  ...cp,
+                  timestamp: cp.timestamp ?? (cp.orderIndex / (cps.length + 1)) * dur,
+                }));
+                checkpointsRef.current = updated;
+                setCheckpoints(updated);
+              }
+            }
+          }
+
+          const cps = checkpointsRef.current;
+          for (let i = 0; i < cps.length; i++) {
+            const cp = cps[i];
+            if (!shownRef.current.has(cp.id) && currentTime >= cp.timestamp) {
+              shownRef.current.add(cp.id);
+              setPlaying(false);
+              setActiveCpIdx(i);
+              break;
+            }
+          }
+        } catch (e) {}
+      }, 500);
+    }
+    return () => clearInterval(interval);
+  }, [playing, showResult]);
 
   useEffect(() => { loadActivity(); }, [activityId, courseId]);
 
@@ -364,19 +474,11 @@ export default function VideoLessonScreen() {
     let id = activityId ?? courseId;
 
     try {
-      // If no direct activity/course ID, resolve via path → activities list
       if (!id && path) {
         const pathId = path === 'cake' ? 1 : 2;
         const pathData = await studentApi.getActivitiesByPath(pathId);
-        console.log('[loadActivity] pathData:', JSON.stringify(pathData));
-
-        // Unwrap common envelope shapes and grab the first activity
-        const list = Array.isArray(pathData)
-          ? pathData
-          : (pathData?.data ?? pathData?.activities ?? pathData?.data?.activities ?? []);
-        const first = Array.isArray(list) ? list[0] : null;
-        id = first?.activity_id ?? first?.id ?? null;
-        console.log('[loadActivity] resolved activityId:', id);
+        const list = Array.isArray(pathData) ? pathData : (pathData?.data?.activities ?? []);
+        id = list[0]?.activity_id ?? list[0]?.id ?? null;
       }
 
       if (!id) {
@@ -385,99 +487,143 @@ export default function VideoLessonScreen() {
         return;
       }
 
-      // /learn returns video + checkpoints + questions in one call
+      setResolvedActivityId(id);
       const learnData = await studentApi.getLearn(id);
-      console.log('[loadActivity] learnData:', JSON.stringify(learnData));
+      let { videoUrl: url, title: t, checkpoints: cps, activityId: apiId } = parseLean(learnData);
 
-      const { videoUrl: url, title: t, checkpoints: cps } = parseLean(learnData);
-
+      if (apiId) setResolvedActivityId(apiId);
       setTitle(t || fallbackTitle);
       setVideoUrl(url);
-      setCheckpoints(cps);
-      checkpointsRef.current = cps;
+      setVideoId(getYouTubeId(url));
+
+      // Use API checkpoints if available, otherwise fallback to hardcoded bread-making ones
+      if (cps && cps.length > 0) {
+        setCheckpoints(cps);
+        checkpointsRef.current = cps;
+      } else {
+        setCheckpoints(BREAD_MAKING_CHECKPOINTS);
+        checkpointsRef.current = BREAD_MAKING_CHECKPOINTS;
+      }
     } catch (err) {
-      console.log('[loadActivity] error:', err?.message);
       setTitle(fallbackTitle);
+      setCheckpoints(BREAD_MAKING_CHECKPOINTS);
+      checkpointsRef.current = BREAD_MAKING_CHECKPOINTS;
     } finally {
       setLoading(false);
     }
   };
 
-  // Runs on every playback tick — reads from refs so the callback never goes stale
-  const onPlaybackStatusUpdate = useCallback((status) => {
-    if (!status.isLoaded) return;
+  const formatTime = (secs) => {
+    const m = Math.floor(secs / 60);
+    const s = Math.floor(secs % 60);
+    return `${m}:${String(s).padStart(2, '0')}`;
+  };
 
-    if (status.didJustFinish) {
-      finishLesson();
-      return;
-    }
+  const handleAnswer = async (answerVal) => {
+    const cp = checkpointsRef.current[activeCpIdx];
+    if (!cp) return;
 
-    if (!status.isPlaying) return;
-
-    const posSec = status.positionMillis / 1000;
-    const cps    = checkpointsRef.current;
-
-    for (let i = 0; i < cps.length; i++) {
-      const cp = cps[i];
-      if (!shownRef.current.has(cp.id) && posSec >= cp.timestamp) {
-        shownRef.current.add(cp.id);
-        videoRef.current?.pauseAsync();
-        setActiveCpIdx(i);
-        break; // show one checkpoint at a time
+    let isCorrect = false;
+    if (cp.checkpointId && cp.questionId) {
+      try {
+        const result = await studentApi.submitCheckpoint(cp.checkpointId, {
+          activity_id: cp.activityId ?? resolvedActivityId,
+          answers: [{ question_id: cp.questionId, given_answer: answerVal }],
+        });
+        const r = result?.results?.[0];
+        isCorrect = r?.is_correct === 1 || r?.is_correct === true;
+      } catch {
+        isCorrect = checkLocal(cp, answerVal);
       }
+    } else {
+      isCorrect = checkLocal(cp, answerVal);
     }
-  }, []);
 
-  // Called by each question component after the student picks an answer
-  const handleAnswer = (answerStr) => {
-    const cp = checkpoints[activeCpIdx];
-    if (checkLocal(cp, answerStr)) {
+    if (isCorrect) {
       scoreRef.current += 1;
       setScore(scoreRef.current);
     }
     setAnsweredIds(prev => [...prev, cp.id]);
 
-    // Brief pause so the user sees their feedback, then resume
+    // Check if next question is at the same timestamp (within 1 second)
+    const nextIdx = activeCpIdx + 1;
+    const nextCp  = checkpointsRef.current[nextIdx];
+    
     setTimeout(() => {
-      setActiveCpIdx(null);
-      videoRef.current?.playAsync();
-    }, 500);
+      if (nextCp && Math.abs(nextCp.timestamp - cp.timestamp) < 1.5) {
+        // Pop next question immediately without resuming video
+        shownRef.current.add(nextCp.id);
+        setActiveCpIdx(nextIdx);
+      } else {
+        // Resume video automatically after answer
+        setActiveCpIdx(null);
+        setPlaying(true);
+      }
+    }, 800);
   };
 
   const finishLesson = async () => {
+    const finalScore = scoreRef.current;
+    let summaryData = null;
     try {
-      await gamificationApi.completeLesson({
-        lessonId:         activityId,
-        score:            scoreRef.current,
-        completionStatus: 'completed',
-      });
-    } catch {}
-    addCoins?.(scoreRef.current * 10);
+      const res = await studentApi.endActivity(resolvedActivityId);
+      summaryData = res?.summary ?? res;
+      setSummary(summaryData);
+    } catch (err) {}
+
+    const didPass = summaryData 
+      ? (summaryData.passed === true || summaryData.passed === 1)
+      : (checkpointsRef.current.length > 0 && finalScore >= Math.ceil(checkpointsRef.current.length * 0.5));
+
+    if (didPass) {
+      try {
+        const uid = getUserId(user);
+        const key = achKey(uid);
+        const raw = await AsyncStorage.getItem(key);
+        const list = raw ? JSON.parse(raw) : [];
+        const achId = `lesson_complete_${resolvedActivityId ?? 'video'}`;
+        const idx = list.findIndex((a) => a.id === achId);
+        if (idx >= 0) {
+          list[idx].count = (list[idx].count || 1) + 1;
+        } else {
+          list.push({ id: achId, title: 'Lesson Complete!', desc: `Successfully completed: ${title}`, count: 1, date: new Date().toISOString() });
+        }
+        await AsyncStorage.setItem(key, JSON.stringify(list));
+        achievementsApi.unlock(achId, uid).catch(() => {});
+      } catch {}
+    }
+
+    addCoins?.(1000 + (summaryData?.correct ?? finalScore) * 100);
+    setPassed(didPass);
     setShowResult(true);
   };
+
+  finishLessonRef.current = finishLesson;
 
   const handleRetry = () => {
     scoreRef.current = 0;
     shownRef.current = new Set();
+    durationSetRef.current = false;
     setScore(0);
     setAnsweredIds([]);
     setActiveCpIdx(null);
     setShowResult(false);
-    videoRef.current?.setPositionAsync(0);
-    setTimeout(() => videoRef.current?.playAsync(), 200);
+    setSummary(null);
+    setCurrentPosSec(0);
+    setPlaying(true);
   };
 
   const renderQuestion = (cp) => {
-    const props = { key: cp.id, checkpoint: cp, onAnswer: handleAnswer };
+    const props = { checkpoint: cp, onAnswer: handleAnswer };
     switch (cp.type) {
       case 'multiple_choice':
         return cp.choices?.length
-          ? <MultipleChoice {...props} />
-          : <FillBlank      {...props} />;
-      case 'true_false': return <TrueFalse {...props} />;
-      case 'fill_blank': return <FillBlank {...props} />;
-      case 'matching':   return <Matching  {...props} />;
-      default:           return <FillBlank {...props} />;
+          ? <MultipleChoice key={cp.id} {...props} />
+          : <FillBlank      key={cp.id} {...props} />;
+      case 'true_false': return <TrueFalse key={cp.id} {...props} />;
+      case 'fill_blank': return <FillBlank key={cp.id} {...props} />;
+      case 'matching':   return <Matching  key={cp.id} {...props} />;
+      default:           return <FillBlank key={cp.id} {...props} />;
     }
   };
 
@@ -486,6 +632,8 @@ export default function VideoLessonScreen() {
       <ResultScreen
         score={score}
         total={checkpoints.length}
+        passed={passed}
+        summary={summary}
         coins={coins}
         user={user}
         onRetry={handleRetry}
@@ -499,15 +647,19 @@ export default function VideoLessonScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      {/* Header */}
+      {/* ── Header ───────────────────────────────────────── */}
       <View style={styles.header}>
-        <TouchableOpacity 
-          onPress={() => router.back()} 
-          style={styles.headerBtn}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <Ionicons name="chevron-back" size={28} color={colors.brandDark} />
-        </TouchableOpacity>
+        {(!activeCp && !showResult) ? (
+          <TouchableOpacity
+            onPress={() => router.back()}
+            style={styles.headerBtn}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Ionicons name="chevron-back" size={28} color={colors.brandDark} />
+          </TouchableOpacity>
+        ) : (
+          <View style={styles.headerBtn} />
+        )}
         <Text style={styles.brand}>MasterBaker</Text>
         <View style={styles.headerBtn} />
       </View>
@@ -519,18 +671,22 @@ export default function VideoLessonScreen() {
         </View>
       ) : (
         <>
-          <Text style={styles.lessonTitle} numberOfLines={2}>{title}</Text>
-
-          {/* ── Video Player ─────────────────────────────── */}
-          {videoUrl ? (
-            <Video
-              ref={videoRef}
-              source={{ uri: videoUrl }}
-              style={styles.video}
-              useNativeControls
-              resizeMode={ResizeMode.CONTAIN}
-              onPlaybackStatusUpdate={onPlaybackStatusUpdate}
-            />
+          {/* ── Video Player ───────────────────────────────── */}
+          {videoId ? (
+            <View style={styles.videoWrapper}>
+              <YoutubePlayer
+                ref={playerRef}
+                height={220}
+                play={playing}
+                videoId={videoId}
+                onChangeState={(state) => {
+                  if (state === 'playing') setPlaying(true);
+                  if (state === 'paused')  setPlaying(false);
+                  if (state === 'ended')   finishLessonRef.current?.();
+                }}
+                onError={(e) => console.log('[YoutubePlayer] error:', e)}
+              />
+            </View>
           ) : (
             <View style={styles.videoPlaceholder}>
               <Ionicons name="videocam-off-outline" size={44} color="#666" />
@@ -538,53 +694,72 @@ export default function VideoLessonScreen() {
             </View>
           )}
 
-          {/* ── Checkpoint progress dots ──────────────────── */}
-          {checkpoints.length > 0 && (
-            <View style={styles.dotsRow}>
-              {checkpoints.map((cp, i) => (
-                <View
-                  key={cp.id}
-                  style={[
-                    styles.dot,
-                    answeredIds.includes(cp.id) && styles.dotDone,
-                    i === activeCpIdx           && styles.dotActive,
-                  ]}
-                />
-              ))}
-            </View>
-          )}
+          {/* ── Scrollable content below video ───────────── */}
+          <ScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
 
-          {/* ── Progress bar ──────────────────────────────── */}
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
-          </View>
-          {checkpoints.length > 0 && (
-            <Text style={styles.progressLabel}>
-              {answeredIds.length} / {checkpoints.length} checkpoints
-            </Text>
-          )}
+            {/* Title */}
+            <Text style={styles.lessonTitle} numberOfLines={2}>{title}</Text>
+
+            {/* Video time progress bar */}
+            {videoDuration > 0 && (
+              <View style={styles.videoTimeRow}>
+                <View style={styles.videoTimeTrack}>
+                  <View
+                    style={[
+                      styles.videoTimeFill,
+                      { width: `${Math.min((currentPosSec / videoDuration) * 100, 100)}%` },
+                    ]}
+                  />
+                </View>
+                <Text style={styles.videoTimeLabel}>
+                  {formatTime(currentPosSec)} −{formatTime(videoDuration)}
+                </Text>
+              </View>
+            )}
+
+            {activeCp ? (
+              /* ── Inline checkpoint card ──────────────────── */
+              <View style={styles.cpCard}>
+                <View style={styles.cpHeaderRow}>
+                  <Text style={styles.cpCardTitle}>{activeCp.title}</Text>
+                  <Text style={styles.cpCountLabel}>Question {activeCpIdx + 1} / {checkpoints.length}</Text>
+                </View>
+                <Text style={styles.cpCardQuestion}>{activeCp.question}</Text>
+                {renderQuestion(activeCp)}
+              </View>
+            ) : (
+              /* ── Checkpoint dots (waiting state) ─────────── */
+              checkpoints.length > 0 && (
+                <View style={styles.dotsRow}>
+                  {checkpoints.map((cp, i) => (
+                    <View
+                      key={cp.id}
+                      style={[
+                        styles.dot,
+                        answeredIds.includes(cp.id) && styles.dotDone,
+                        i === activeCpIdx           && styles.dotActive,
+                      ]}
+                    />
+                  ))}
+                </View>
+              )
+            )}
+
+            {/* ── Checkpoint progress bar ───────────────────── */}
+            {checkpoints.length > 0 && (
+              <>
+                <View style={styles.progressTrack}>
+                  <View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
+                </View>
+                <Text style={styles.progressLabel}>
+                  {answeredIds.length} / {checkpoints.length} checkpoints
+                </Text>
+              </>
+            )}
+
+          </ScrollView>
         </>
       )}
-
-      {/* ── Checkpoint Modal ──────────────────────────────── */}
-      <Modal visible={activeCp !== null} transparent animationType="slide">
-        <View style={styles.overlay}>
-          <View style={styles.modalCard}>
-
-            <View style={styles.modalHeader}>
-              <View style={styles.pauseBadge}>
-                <Ionicons name="pause-circle" size={16} color={colors.brand} />
-                <Text style={styles.pauseLabel}>Video Paused</Text>
-              </View>
-              <Text style={styles.cpTitle}>{activeCp?.title}</Text>
-              <Text style={styles.cpHint}>Answer to continue watching</Text>
-            </View>
-
-            {activeCp && renderQuestion(activeCp)}
-
-          </View>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 }
@@ -599,24 +774,54 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1, borderBottomColor: colors.border,
   },
   headerBtn: { width: 36, alignItems: 'center' },
-  brand: { fontSize: 18, fontWeight: '800', fontStyle: 'italic', color: colors.brandDark, fontFamily: 'serif' },
+  brand: { fontSize: 20, fontWeight: '900', color: colors.brand, letterSpacing: 1, textShadowColor: colors.brandDark, textShadowOffset: { width: 2, height: 2 }, textShadowRadius: 0 },
 
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 },
   loadingText: { fontSize: 14, color: colors.textMuted, fontWeight: '600' },
 
+  content:      { flex: 1 },
+  contentInner: { paddingBottom: 32 },
+
   lessonTitle: {
     fontSize: 15, fontWeight: '700', color: colors.text,
-    paddingHorizontal: spacing.md, paddingTop: 12, paddingBottom: 8,
+    paddingHorizontal: spacing.md, paddingTop: 12, paddingBottom: 4,
   },
 
-  video: { width: '100%', height: 230 },
+  videoTimeRow: {
+    paddingHorizontal: spacing.md, paddingBottom: 12, gap: 4,
+  },
+  videoTimeTrack: {
+    height: 6, backgroundColor: colors.border, borderRadius: 3, overflow: 'hidden',
+  },
+  videoTimeFill: { height: '100%', backgroundColor: colors.brand, borderRadius: 3 },
+  videoTimeLabel: {
+    fontSize: 11, color: colors.textMuted, fontWeight: '600', textAlign: 'center', marginTop: 3,
+  },
+
+  video: { width: '100%', height: 220 },
+  videoWrapper: { width: '100%', backgroundColor: '#000' },
   videoPlaceholder: {
-    width: '100%', height: 230, backgroundColor: '#111',
+    width: '100%', height: 220, backgroundColor: '#111',
     justifyContent: 'center', alignItems: 'center', gap: 10,
   },
   placeholderText: { color: '#888', fontSize: 14 },
 
-  dotsRow: { flexDirection: 'row', justifyContent: 'center', gap: 8, paddingVertical: 12 },
+  // ── Inline checkpoint card ─────────────────────────────
+  cpCard: {
+    marginHorizontal: spacing.md, marginTop: 4, marginBottom: 16,
+    backgroundColor: colors.white, borderRadius: radius.lg,
+    borderWidth: 1.5, borderColor: colors.border,
+    padding: spacing.md, gap: 10,
+  },
+  cpHeaderRow: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: 8, marginBottom: 4,
+  },
+  cpCardTitle:    { fontSize: 13, fontWeight: '800', color: colors.brandDark, flex: 1 },
+  cpCountLabel:   { fontSize: 11, fontWeight: '700', color: colors.textMuted, backgroundColor: colors.brandLight, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4 },
+  cpCardQuestion: { fontSize: 15, fontWeight: '600', color: colors.text, lineHeight: 22, textAlign: 'center' },
+
+  dotsRow: { flexDirection: 'row', justifyContent: 'center', gap: 8, paddingVertical: 16 },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.border },
   dotDone:   { backgroundColor: colors.success },
   dotActive: { backgroundColor: colors.brand, transform: [{ scale: 1.4 }] },
@@ -631,35 +836,17 @@ const styles = StyleSheet.create({
     fontSize: 11, color: colors.textMuted, fontWeight: '600',
   },
 
-  // ── Modal ─────────────────────────────────────────────
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'flex-end' },
-  modalCard: {
-    backgroundColor: colors.white,
-    borderTopLeftRadius: 24, borderTopRightRadius: 24,
-    padding: spacing.lg, paddingBottom: 36, gap: 16,
-  },
-  modalHeader: { gap: 4 },
-  pauseBadge: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    alignSelf: 'flex-start',
-    backgroundColor: colors.brandLight, borderRadius: radius.full,
-    paddingHorizontal: 10, paddingVertical: 4,
-    borderWidth: 1, borderColor: colors.border, marginBottom: 4,
-  },
-  pauseLabel: { fontSize: 12, fontWeight: '700', color: colors.brand },
-  cpTitle:    { fontSize: 16, fontWeight: '800', color: colors.text },
-  cpHint:     { fontSize: 12, color: colors.textMuted },
-
   // ── Questions ─────────────────────────────────────────
-  questionText: { fontSize: 15, fontWeight: '600', color: colors.text, lineHeight: 22, marginBottom: 16 },
+  questionText: { fontSize: 15, fontWeight: '600', color: colors.text, lineHeight: 22 },
 
   choiceGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   choiceBtn: {
     width: '47%', paddingVertical: 16, borderRadius: radius.lg,
     borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.inputBg, alignItems: 'center',
   },
-  choiceCorrect: { backgroundColor: '#E8F8F0', borderColor: colors.success },
-  choiceWrong:   { backgroundColor: '#FEF2F2', borderColor: colors.error },
+  choiceSelected: { backgroundColor: colors.brandLight, borderColor: colors.brand },
+  choiceCorrect:  { backgroundColor: '#E8F8F0', borderColor: colors.success },
+  choiceWrong:    { backgroundColor: '#FEF2F2', borderColor: colors.error },
   choiceText: { fontSize: 13, fontWeight: '600', color: colors.brandDark, textAlign: 'center' },
 
   tfRow: { flexDirection: 'row', gap: 12 },
@@ -678,15 +865,31 @@ const styles = StyleSheet.create({
   submitBtn: { backgroundColor: colors.brand, borderRadius: radius.full, paddingVertical: 14, alignItems: 'center' },
   submitText: { color: colors.white, fontWeight: '700', fontSize: 15 },
 
-  matchContainer: { flexDirection: 'row', gap: 8 },
-  matchCol: { flex: 1, gap: 8 },
+  matchContainer: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  matchCol: { flex: 1, gap: 10 },
   matchItem: {
-    backgroundColor: colors.inputBg, borderWidth: 1.5, borderColor: colors.border,
-    borderRadius: radius.md, padding: 10, minHeight: 52, justifyContent: 'center',
+    backgroundColor: '#FDF2E9', borderWidth: 1.5, borderColor: '#D9C5B2',
+    borderRadius: radius.lg, padding: 12, minHeight: 64, justifyContent: 'center',
+    shadowColor: colors.brandDark, shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05, shadowRadius: 3, elevation: 1,
   },
-  matchSelected: { borderColor: colors.brand, backgroundColor: colors.brandLight },
-  matchMatched:  { borderColor: colors.success, backgroundColor: '#E8F8F0' },
-  matchText: { fontSize: 11, color: colors.text, lineHeight: 15, textAlign: 'center' },
+  matchSelected: { borderColor: colors.brand, backgroundColor: colors.brandLight, borderWidth: 2 },
+  matchMatched:  { borderColor: colors.success, backgroundColor: '#E8F8F0', opacity: 0.8 },
+  matchText: { 
+    fontSize: 12, 
+    fontWeight: '600', 
+    color: colors.brandDark, 
+    lineHeight: 18, 
+    textAlign: 'center' 
+  },
+  matchingHeading: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: colors.brand,
+    textAlign: 'center',
+    letterSpacing: 0.5,
+    fontFamily: 'PlayfairDisplay_700Bold',
+  },
 
   // ── Result ────────────────────────────────────────────
   resultWrapper: { flex: 1, justifyContent: 'center', paddingHorizontal: spacing.md },
@@ -703,6 +906,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center', alignItems: 'center', marginBottom: 24,
   },
   resultScore: { fontSize: 38, fontWeight: '900', color: colors.white },
+  achievementBadge: {
+    width: '100%', flexDirection: 'row', alignItems: 'center',
+    backgroundColor: '#F5EDE0', borderRadius: radius.lg,
+    padding: 12, gap: 12, marginBottom: 16,
+    borderWidth: 1, borderColor: 'rgba(139,94,60,0.15)',
+  },
+  achIconWrap: {
+    width: 40, height: 40, borderRadius: 20,
+    backgroundColor: '#8B5E3C',
+    justifyContent: 'center', alignItems: 'center',
+  },
+  achInfo:  { flex: 1 },
+  achTitle: { fontSize: 14, fontWeight: '800', color: colors.text, marginBottom: 2 },
+  achDesc:  { fontSize: 12, color: colors.textMuted, lineHeight: 16 },
   pointsBox: {
     width: '100%', backgroundColor: '#EDE8E2', borderRadius: radius.lg,
     paddingVertical: 22, alignItems: 'center', marginBottom: 20,

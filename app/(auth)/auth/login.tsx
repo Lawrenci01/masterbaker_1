@@ -19,6 +19,7 @@ import {
   Icon,
   LinkButton,
   PrimaryButton,
+  BrandTitle,
 } from "../../../components/src/ui";
 
 export default function LoginScreen() {
@@ -71,7 +72,7 @@ export default function LoginScreen() {
       >
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.brandTitle}>MasterBaker</Text>
+          <BrandTitle />
           <View style={styles.bakerWrapper}>
             <Image
               source={{ uri: BAKER_BASE64 }}
@@ -154,15 +155,6 @@ const styles = StyleSheet.create({
   header: {
     alignItems: "center",
     paddingBottom: spacing.lg,
-  },
-  brandTitle: {
-    fontSize: 30,
-    fontWeight: "800",
-    color: colors.brandDark,
-    fontStyle: "italic",
-    letterSpacing: 1,
-    marginBottom: spacing.md,
-    fontFamily: "serif",
   },
   bakerWrapper: {
     width: 140,

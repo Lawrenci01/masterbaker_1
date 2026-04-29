@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -10,7 +10,7 @@ import {
   Image,
   ScrollView,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -18,8 +18,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../../components/src/context/AuthContext';
 import { achievementsApi } from '../../components/src/api/progress';
 import { colors, spacing, radius } from '../../components/src/theme';
+import { BrandTitle } from '../../components/src/ui';
 
-const LOCAL_ACHIEVEMENTS_KEY = 'userAchievements';
+const getUserId  = (u) => u?.id ?? u?.user_id ?? u?.student_id ?? u?.uid ?? null;
+const achKey     = (uid) => uid ? `userAchievements_${uid}` : 'userAchievements';
 
 const IMG = {
   baker: require('../../assets/images/baker.png'),
@@ -60,58 +62,39 @@ function BottomNav({ router, activeTab }) {
   );
 }
 
-const FALLBACK_ACHIEVEMENTS = [
-  { id: 1, title: 'Number 1 Chef', desc: 'Reach rank #1' },
-  { id: 2, title: 'Ingredient Master', desc: 'Finish a round with 100% accuracy' },
-  { id: 3, title: 'Eagle Eyes', desc: 'Find all differences quickly' },
-  { id: 4, title: 'Time Dominator', desc: 'Win all 3 games in time attack' },
-  { id: 5, title: 'Speed Baker', desc: 'Complete a lesson in under 5 minutes' },
-  { id: 6, title: 'Perfect Score', desc: 'Score 100% on any quiz' },
-  { id: 7, title: 'First Bite', desc: 'Complete your very first lesson' },
-  { id: 8, title: 'Streak Master', desc: 'Log in 7 days in a row' },
-];
 
 export default function ProfileScreen() {
   const router = useRouter();
   const { user, logout, profileImage, updateProfileImage } = useAuth();
+  const uid = getUserId(user);
   const [loggingOut, setLoggingOut] = useState(false);
-  const [achievements, setAchievements] = useState(FALLBACK_ACHIEVEMENTS);
-  const [loadingAch, setLoadingAch] = useState(false);
+  const [achievements, setAchievements] = useState([]);
+  const [loadingAch, setLoadingAch] = useState(true);
   const [expanded, setExpanded] = useState(false);
 
-  useEffect(() => {
-    setLoadingAch(true);
-    const loadAchievements = async () => {
-      try {
-        const [apiRes, localStored] = await Promise.allSettled([
-          achievementsApi.getMine(),
-          AsyncStorage.getItem(LOCAL_ACHIEVEMENTS_KEY),
-        ]);
-
+  useFocusEffect(
+    useCallback(() => {
+      setLoadingAch(true);
+      Promise.allSettled([
+        achievementsApi.getMine(),
+        AsyncStorage.getItem(achKey(uid)),
+      ]).then(([apiRes, localStored]) => {
         const apiList = apiRes.status === 'fulfilled'
           ? (Array.isArray(apiRes.value) ? apiRes.value : (apiRes.value?.data ?? []))
           : [];
-
         const localList = localStored.status === 'fulfilled' && localStored.value
           ? JSON.parse(localStored.value)
           : [];
 
-        const merged = [...apiList];
-        for (const local of localList) {
-          if (!merged.find((a) => a.id === local.id)) {
-            merged.push(local);
-          }
+        // Local list is source of truth for count; API fills in server-only ones
+        const merged = [...localList];
+        for (const a of apiList) {
+          if (!merged.find((m) => m.id === a.id)) merged.push({ ...a, count: 1 });
         }
-
-        if (merged.length > 0) setAchievements(merged);
-      } catch {
-        // keep fallback
-      } finally {
-        setLoadingAch(false);
-      }
-    };
-    loadAchievements();
-  }, []);
+        setAchievements(merged);
+      }).catch(() => {}).finally(() => setLoadingAch(false));
+    }, [uid])
+  );
 
   const pickImage = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -160,7 +143,7 @@ export default function ProfileScreen() {
         >
           <Ionicons name="chevron-back" size={28} color={colors.brandDark} />
         </TouchableOpacity>
-        <Text style={styles.brand}>MasterBaker</Text>
+        <BrandTitle />
         <TouchableOpacity 
           style={styles.headerBtn}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -206,16 +189,27 @@ export default function ProfileScreen() {
           <Text style={styles.sectionTitle}>Achievements</Text>
           {loadingAch ? (
             <ActivityIndicator color={colors.brand} style={{ marginVertical: 20 }} />
+          ) : achievements.length === 0 ? (
+            <View style={styles.achEmpty}>
+              <Ionicons name="trophy-outline" size={40} color={colors.border} />
+              <Text style={styles.achEmptyTitle}>No achievements yet</Text>
+              <Text style={styles.achEmptyDesc}>Complete lessons and games to earn your first achievement!</Text>
+            </View>
           ) : (
             visibleAchievements.map((ach) => (
               <View key={ach.id} style={styles.achRow}>
                 <View style={styles.achIconWrap}>
-                  <Ionicons name="alert" size={22} color={colors.white} />
+                  <Ionicons name="trophy" size={22} color={colors.white} />
                 </View>
                 <View style={styles.achInfo}>
                   <Text style={styles.achTitle}>{ach.title || ach.name}</Text>
                   <Text style={styles.achDesc}>{ach.desc || ach.description}</Text>
                 </View>
+                {(ach.count ?? 1) > 1 && (
+                  <View style={styles.achCountBadge}>
+                    <Text style={styles.achCountText}>{ach.count}X</Text>
+                  </View>
+                )}
               </View>
             ))
           )}
@@ -262,13 +256,6 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   headerBtn: { width: 36, alignItems: 'center' },
-  brand: {
-    fontSize: 20,
-    fontWeight: '800',
-    fontStyle: 'italic',
-    color: colors.brandDark,
-    fontFamily: 'serif',
-  },
 
   // Profile Card
   profileCard: {
@@ -357,9 +344,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  achEmpty: { alignItems: 'center', paddingVertical: 24, gap: 8 },
+  achEmptyTitle: { fontSize: 15, fontWeight: '700', color: colors.textMuted },
+  achEmptyDesc: { fontSize: 13, color: colors.textMuted, textAlign: 'center', lineHeight: 18 },
   achInfo: { flex: 1 },
   achTitle: { fontSize: 16, fontWeight: '800', color: colors.text, marginBottom: 2 },
   achDesc: { fontSize: 13, color: colors.textMuted, lineHeight: 18 },
+  achCountBadge: {
+    backgroundColor: colors.brandDark,
+    borderRadius: radius.full,
+    paddingHorizontal: 8, paddingVertical: 3,
+    minWidth: 32, alignItems: 'center',
+  },
+  achCountText: { fontSize: 12, fontWeight: '900', color: colors.white },
   seeMoreBtn: {
     backgroundColor: colors.brand,
     borderRadius: radius.full,

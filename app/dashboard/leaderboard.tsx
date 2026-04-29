@@ -23,9 +23,22 @@ const IMG = {
 };
 
 const AVATAR_COLORS = ['#F4A261','#A8DADC','#8BC34A','#E8A0BF','#B0C4DE','#DDA0DD','#90EE90','#FFD700','#FFA07A','#C8824A'];
-const MEDAL = { 1: '🥇', 2: '🥈', 3: '🥉' };
-const PODIUM_BG = { 1: '#FFF3C4', 2: '#E8F0F8', 3: '#F0F5E8' };
+const MEDAL       = { 1: '🥇', 2: '🥈', 3: '🥉' };
+const PODIUM_BG   = { 1: '#FFF3C4', 2: '#E8F0F8', 3: '#F0F5E8' };
 const PODIUM_BORDER = { 1: '#F5A623', 2: '#A8C4DC', 3: '#8BC34A' };
+
+// Placeholder students used when the API hasn't returned real data yet
+const PLACEHOLDER_STUDENTS = [
+  { name: 'Alex M.',    points: 2840 },
+  { name: 'Sam K.',     points: 2100 },
+  { name: 'Jordan L.',  points: 1750 },
+  { name: 'Taylor R.',  points: 1520 },
+  { name: 'Casey B.',   points: 1280 },
+  { name: 'Morgan S.',  points:  980 },
+  { name: 'Riley D.',   points:  760 },
+  { name: 'Quinn A.',   points:  540 },
+  { name: 'Drew P.',    points:  310 },
+];
 
 const clean = (v) => (v && v !== 'null' && v !== 'undefined' ? v : null);
 
@@ -37,7 +50,28 @@ const resolveName = (entry) =>
   entry?.username ??
   `Student ${entry?.rank ?? ''}`;
 
+function buildMockEntries(user, coins) {
+  const myName =
+    clean(user?.firstname) || clean(user?.firstName) ||
+    clean(user?.name?.split(' ')[0]) || 'You';
+  const myPoints = coins ?? 0;
+
+  // Insert the real user into the sorted placeholder list
+  const all = [
+    ...PLACEHOLDER_STUDENTS,
+    { name: myName, points: myPoints, isMe: true },
+  ].sort((a, b) => b.points - a.points);
+
+  return all.map((e, i) => ({
+    ...e,
+    rank:  i + 1,
+    color: AVATAR_COLORS[i % AVATAR_COLORS.length],
+    is_current_user: !!e.isMe,
+  }));
+}
+
 function BottomNav({ router, activeTab }) {
+  const { profileImage } = useAuth();
   return (
     <View style={styles.bottomNav}>
       <TouchableOpacity
@@ -58,7 +92,13 @@ function BottomNav({ router, activeTab }) {
         style={[styles.navItem, activeTab === 'profile' && styles.navActive]}
         onPress={() => router.push('/dashboard/profile')}
       >
-        <Ionicons name="person-circle" size={32} color={colors.brandDark} />
+        {profileImage ? (
+          <View style={styles.navAvatarWrap}>
+            <Image source={{ uri: profileImage }} style={styles.navAvatarImg} />
+          </View>
+        ) : (
+          <Ionicons name="person-circle" size={32} color={colors.brandDark} />
+        )}
       </TouchableOpacity>
     </View>
   );
@@ -66,10 +106,13 @@ function BottomNav({ router, activeTab }) {
 
 export default function LeaderboardScreen() {
   const router = useRouter();
-  const { user, coins } = useAuth();
-  const [entries,       setEntries]       = useState([]);
-  const [currentEntry,  setCurrentEntry]  = useState(null);
-  const [loading,       setLoading]       = useState(true);
+  const { user, coins, profileImage } = useAuth();
+  const [entries, setEntries] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  const displayName =
+    clean(user?.firstname) || clean(user?.firstName) ||
+    clean(user?.first_name) || clean(user?.name?.split(' ')[0]) || 'You';
 
   useEffect(() => {
     gamificationApi.getLeaderboard()
@@ -83,60 +126,46 @@ export default function LeaderboardScreen() {
         else if (Array.isArray(res?.users))             list = res.users;
         else                                            list = [];
 
-        const ranked = list.map((e, i) => ({
-          ...e,
-          rank:   e.rank   ?? i + 1,
-          points: e.points ?? e.total_points ?? e.score ?? 0,
-          color:  AVATAR_COLORS[i % AVATAR_COLORS.length],
-        }));
-        setEntries(ranked);
-
-        // Use backend's current_student if provided, otherwise find in list
-        const me = res?.current_student ?? ranked.find(e => e.is_current_user);
-        if (me) {
-          setCurrentEntry({
-            rank:   me.rank ?? me.rank_position ?? '—',
-            points: me.total_points ?? me.points ?? me.score ?? 0,
-            name:   resolveName(me),
-          });
+        if (list.length > 0) {
+          const ranked = list.map((e, i) => ({
+            ...e,
+            rank:   e.rank   ?? i + 1,
+            points: e.points ?? e.total_points ?? e.score ?? 0,
+            color:  AVATAR_COLORS[i % AVATAR_COLORS.length],
+          }));
+          setEntries(ranked);
+        } else {
+          setEntries(buildMockEntries(user, coins));
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        setEntries(buildMockEntries(user, coins));
+      })
       .finally(() => setLoading(false));
   }, []);
 
-  const displayName =
-    clean(user?.firstname) ||
-    clean(user?.firstName) ||
-    clean(user?.first_name) ||
-    clean(user?.name?.split(' ')[0]) ||
-    'You';
-
-  // True if the logged-in user already appears in the visible list
-  const alreadyInList = entries.some(e => e.is_current_user);
-
-  const top3 = entries.slice(0, 3);
-  const rest = entries.slice(3);
+  const top3        = entries.slice(0, 3);
+  const rest        = entries.slice(3);
   const podiumOrder = top3.length === 3 ? [top3[1], top3[0], top3[2]] : top3;
 
   return (
     <SafeAreaView style={styles.safe}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity 
-          onPress={() => router.replace('/dashboard')} 
+        <TouchableOpacity
+          onPress={() => router.replace('/dashboard')}
           style={styles.headerBtn}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <Ionicons name="chevron-back" size={28} color={colors.brandDark} />
         </TouchableOpacity>
-        <Text style={styles.brand}>MasterBakes</Text>
+        <Text style={styles.brand}>MasterBaker</Text>
         <View style={styles.headerRight}>
           <View style={styles.coinBadge}>
             <Image source={IMG.coin} style={styles.coinImg} />
             <Text style={styles.coinText}>{coins}</Text>
           </View>
-          <TouchableOpacity 
+          <TouchableOpacity
             style={styles.headerBtn}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             onPress={() => router.push('/dashboard/settings')}
@@ -146,7 +175,7 @@ export default function LeaderboardScreen() {
         </View>
       </View>
 
-      {/* Title row */}
+      {/* Title */}
       <View style={styles.titleRow}>
         <Text style={styles.pageTitle}>LEADERBOARD</Text>
       </View>
@@ -164,8 +193,8 @@ export default function LeaderboardScreen() {
             {podiumOrder.length === 3 && (
               <View style={styles.podiumRow}>
                 {podiumOrder.map((entry) => {
-                  const isFirst   = entry.rank === 1;
-                  const isMe      = !!entry.is_current_user;
+                  const isFirst = entry.rank === 1;
+                  const isMe    = !!entry.is_current_user;
                   return (
                     <View
                       key={entry.rank}
@@ -173,19 +202,25 @@ export default function LeaderboardScreen() {
                         styles.podiumCard,
                         { backgroundColor: PODIUM_BG[entry.rank], borderColor: PODIUM_BORDER[entry.rank] },
                         isFirst && styles.podiumCardFirst,
-                        isMe && styles.podiumCardMe,
+                        isMe    && styles.podiumCardMe,
                       ]}
                     >
                       <Text style={styles.podiumMedal}>{MEDAL[entry.rank]}</Text>
-                      <View style={[styles.podiumAvatar, { backgroundColor: isMe ? colors.brandLight : entry.color }]}>
-                        {isMe ? (
+                      <View style={[
+                        styles.podiumAvatar,
+                        { backgroundColor: isMe ? colors.brandLight : entry.color },
+                        isMe && profileImage && styles.podiumAvatarNoBg,
+                      ]}>
+                        {isMe && profileImage ? (
+                          <Image source={{ uri: profileImage }} style={styles.podiumAvatarFull} />
+                        ) : isMe ? (
                           <Image source={IMG.baker} style={styles.podiumAvatarImg} resizeMode="contain" />
                         ) : (
                           <Ionicons name="person" size={26} color="#fff" />
                         )}
                       </View>
                       <Text style={styles.podiumName} numberOfLines={1}>
-                        {isMe ? displayName : resolveName(entry).split(' ')[0]}
+                        {isMe ? displayName : entry.name?.split(' ')[0] ?? resolveName(entry).split(' ')[0]}
                       </Text>
                       {isMe && <Text style={styles.podiumYouBadge}>You</Text>}
                       <View style={styles.podiumPoints}>
@@ -199,250 +234,164 @@ export default function LeaderboardScreen() {
             )}
 
             {/* Ranked list (4th and below) */}
-            {(rest.length > 0 || (!alreadyInList && currentEntry)) && (
+            {rest.length > 0 && (
               <View style={styles.listCard}>
-                {rest.map((entry, index) => (
-                  <View
-                    key={entry.rank}
-                    style={[
-                      styles.listRow,
-                      (index < rest.length - 1 || (!alreadyInList && currentEntry)) && styles.listRowBorder,
-                      entry.is_current_user && styles.currentUserRow,
-                    ]}
-                  >
-                    <Text style={styles.listRank}>{entry.rank}</Text>
-                    <View style={[styles.listAvatar, { backgroundColor: entry.color }]}>
-                      <Ionicons name="person" size={18} color="#fff" />
-                    </View>
-                    <Text style={[styles.listName, entry.is_current_user && styles.currentUserName]}>
-                      {resolveName(entry)}{entry.is_current_user ? ' (You)' : ''}
-                    </Text>
-                    <View style={styles.listRight}>
-                      <Image source={IMG.coin} style={styles.listCoinImg} />
-                      <Text style={[styles.listScore, entry.is_current_user && { color: colors.brand }]}>
-                        {entry.points.toLocaleString()}</Text>
-                    </View>
-                  </View>
-                ))}
+                {rest.map((entry, index) => {
+                  const isMe = !!entry.is_current_user;
+                  return (
+                    <View
+                      key={entry.rank}
+                      style={[
+                        styles.listRow,
+                        index < rest.length - 1 && styles.listRowBorder,
+                        isMe && styles.currentUserRow,
+                      ]}
+                    >
+                      <Text style={styles.listRank}>{entry.rank}</Text>
 
-                {/* Current user row — only shown if not already visible in the list */}
-                {!alreadyInList && currentEntry && (
-                  <View style={[styles.listRow, styles.currentUserRow]}>
-                    <Text style={styles.listRank}>{currentEntry.rank}</Text>
-                    <View style={[styles.listAvatar, { backgroundColor: colors.brandLight, borderColor: colors.brand }]}>
-                      <Image source={IMG.baker} style={styles.listAvatarImg} resizeMode="contain" />
-                    </View>
-                    <Text style={[styles.listName, styles.currentUserName]}>{displayName} (You)</Text>
-                    <View style={styles.listRight}>
-                      <Image source={IMG.coin} style={styles.listCoinImg} />
-                      <Text style={[styles.listScore, { color: colors.brand }]}>
-                        {currentEntry.points.toLocaleString()}
+                      {/* Avatar */}
+                      {isMe && profileImage ? (
+                        <View style={[styles.listAvatar, styles.listAvatarMe]}>
+                          <Image source={{ uri: profileImage }} style={styles.listAvatarFull} />
+                        </View>
+                      ) : isMe ? (
+                        <View style={[styles.listAvatar, { backgroundColor: colors.brandLight }]}>
+                          <Image source={IMG.baker} style={styles.listAvatarImg} resizeMode="contain" />
+                        </View>
+                      ) : (
+                        <View style={[styles.listAvatar, { backgroundColor: entry.color }]}>
+                          <Ionicons name="person" size={18} color="#fff" />
+                        </View>
+                      )}
+
+                      <Text style={[styles.listName, isMe && styles.currentUserName]}>
+                        {isMe ? `${displayName} (You)` : (entry.name ?? resolveName(entry))}
                       </Text>
+                      <View style={styles.listRight}>
+                        <Image source={IMG.coin} style={styles.listCoinImg} />
+                        <Text style={[styles.listScore, isMe && { color: colors.brand }]}>
+                          {entry.points.toLocaleString()}
+                        </Text>
+                      </View>
                     </View>
-                  </View>
-                )}
+                  );
+                })}
               </View>
-            )}
-
-            {/* Empty state */}
-            {entries.length === 0 && (
-              <Text style={styles.emptyText}>No leaderboard data yet.</Text>
             )}
           </>
         )}
       </ScrollView>
 
-      {/* Bottom Nav */}
       <BottomNav router={router} activeTab="leaderboard" />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  scroll: { flex: 1 },
-  content: {
-    flexGrow: 1,
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.lg,
-  },
+  safe:    { flex: 1, backgroundColor: colors.bg },
+  scroll:  { flex: 1 },
+  content: { flexGrow: 1, paddingHorizontal: spacing.md, paddingBottom: spacing.lg },
 
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: spacing.md, paddingVertical: 10,
+    borderBottomWidth: 1, borderBottomColor: colors.border,
   },
   brand: {
-    fontSize: 18,
-    fontWeight: '800',
-    fontStyle: 'italic',
-    color: colors.brandDark,
-    fontFamily: 'serif',
+    fontSize: 20, fontWeight: '900', color: colors.brand, letterSpacing: 1,
+    textShadowColor: colors.brandDark, textShadowOffset: { width: 2, height: 2 }, textShadowRadius: 0,
   },
-  headerBtn: { width: 36, alignItems: 'center' },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
+  headerBtn:   { width: 36, alignItems: 'center' },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   coinBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.brandLight,
-    borderRadius: radius.full,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    gap: 4,
-    borderWidth: 1,
-    borderColor: colors.border,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: colors.brandLight,
+    borderRadius: radius.full, paddingHorizontal: 8, paddingVertical: 4, gap: 4,
+    borderWidth: 1, borderColor: colors.border,
   },
-  coinImg: { width: 18, height: 18 },
+  coinImg:  { width: 18, height: 18 },
   coinText: { fontSize: 13, fontWeight: '700', color: colors.brandDark },
 
   titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingTop: 14,
-    paddingBottom: 4,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: spacing.md, paddingTop: 14, paddingBottom: 4,
   },
   pageTitle: {
-    fontSize: 26,
-    fontWeight: '900',
-    fontStyle: 'italic',
-    color: colors.brand,
-    fontFamily: 'serif',
-    letterSpacing: 1.5,
-    textShadowColor: colors.brandDark,
-    textShadowOffset: { width: 1, height: 1 },
-    textShadowRadius: 1,
+    fontSize: 28, fontWeight: '900', color: colors.brand, letterSpacing: 2,
+    textShadowColor: colors.brandDark, textShadowOffset: { width: 2, height: 2 }, textShadowRadius: 0,
   },
 
+  // ── Podium ──────────────────────────────────────────────────
   podiumRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'flex-end',
-    gap: 10,
-    marginBottom: spacing.md,
-    marginTop: spacing.sm,
+    flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-end',
+    gap: 10, marginBottom: spacing.md, marginTop: spacing.sm,
   },
   podiumCard: {
-    flex: 1,
-    alignItems: 'center',
-    borderRadius: radius.xl,
-    borderWidth: 2,
-    paddingVertical: 12,
-    paddingHorizontal: 6,
-    shadowColor: colors.brandDark,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 2,
+    flex: 1, alignItems: 'center', borderRadius: radius.xl, borderWidth: 2,
+    paddingVertical: 12, paddingHorizontal: 6,
+    shadowColor: colors.brandDark, shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08, shadowRadius: 6, elevation: 2,
   },
-  podiumCardFirst: {
-    paddingTop: 20,
-    marginBottom: 16,
-    shadowOpacity: 0.14,
-    elevation: 4,
+  podiumCardFirst: { paddingTop: 20, marginBottom: 16, shadowOpacity: 0.14, elevation: 4 },
+  podiumCardMe:    { borderWidth: 2.5, borderColor: colors.brand },
+  podiumMedal:     { fontSize: 24, marginBottom: 6 },
+  podiumAvatar: {
+    width: 52, height: 52, borderRadius: 26,
+    justifyContent: 'center', alignItems: 'center',
+    marginBottom: 6, borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)', overflow: 'hidden',
   },
-  podiumCardMe: {
-    borderWidth: 2.5,
-    borderColor: colors.brand,
+  podiumAvatarNoBg: { backgroundColor: 'transparent', borderColor: colors.brand },
+  podiumAvatarFull: { width: '100%', height: '100%' },
+  podiumAvatarImg:  { width: '80%', height: '80%' },
+  podiumName: {
+    fontSize: 12, fontWeight: '700', color: colors.text,
+    marginBottom: 4, textAlign: 'center',
   },
   podiumYouBadge: {
     fontSize: 10, fontWeight: '800', color: colors.brand,
     backgroundColor: colors.brandLight, borderRadius: 8,
     paddingHorizontal: 6, paddingVertical: 1, marginBottom: 4,
   },
-  podiumMedal: { fontSize: 24, marginBottom: 6 },
-  podiumAvatar: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 6,
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.7)',
-    overflow: 'hidden',
-  },
-  podiumAvatarImg: { width: '80%', height: '80%' },
-  podiumName: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.text,
-    marginBottom: 4,
-    textAlign: 'center',
-  },
-  podiumPoints: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  podiumPoints:  { flexDirection: 'row', alignItems: 'center', gap: 4 },
   podiumCoinImg: { width: 14, height: 14 },
-  podiumScore: { fontSize: 12, fontWeight: '700', color: colors.brandDark },
+  podiumScore:   { fontSize: 12, fontWeight: '700', color: colors.brandDark },
 
+  // ── List ────────────────────────────────────────────────────
   listCard: {
-    backgroundColor: colors.white,
-    borderRadius: radius.xl,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    overflow: 'hidden',
-    shadowColor: colors.brandDark,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 2,
+    backgroundColor: colors.white, borderRadius: radius.xl,
+    borderWidth: 1.5, borderColor: colors.border, overflow: 'hidden',
+    shadowColor: colors.brandDark, shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06, shadowRadius: 6, elevation: 2,
   },
   listRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: spacing.md,
-    gap: 10,
+    flexDirection: 'row', alignItems: 'center',
+    paddingVertical: 10, paddingHorizontal: spacing.md, gap: 10,
   },
-  listRowBorder: { borderBottomWidth: 1, borderBottomColor: colors.border },
-  currentUserRow: {
-    backgroundColor: colors.brandLight,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  listRank: { width: 24, fontSize: 13, fontWeight: '800', color: colors.textMuted, textAlign: 'center' },
+  listRowBorder:   { borderBottomWidth: 1, borderBottomColor: colors.border },
+  currentUserRow:  { backgroundColor: colors.brandLight },
+  listRank:        { width: 24, fontSize: 13, fontWeight: '800', color: colors.textMuted, textAlign: 'center' },
   listAvatar: {
     width: 38, height: 38, borderRadius: 19,
     justifyContent: 'center', alignItems: 'center',
-    borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.6)',
-    overflow: 'hidden',
+    borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.6)', overflow: 'hidden',
   },
-  listAvatarImg: { width: '80%', height: '80%' },
-  listName: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.text },
+  listAvatarMe:   { borderColor: colors.brand, borderWidth: 2 },
+  listAvatarFull: { width: '100%', height: '100%' },
+  listAvatarImg:  { width: '80%', height: '80%' },
+  listName:        { flex: 1, fontSize: 14, fontWeight: '600', color: colors.text },
   currentUserName: { color: colors.brandDark, fontWeight: '700' },
-  listRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  listCoinImg: { width: 18, height: 18 },
-  listScore: { fontSize: 14, fontWeight: '700', color: colors.brandDark },
+  listRight:       { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  listCoinImg:     { width: 18, height: 18 },
+  listScore:       { fontSize: 14, fontWeight: '700', color: colors.brandDark },
 
+  // ── Bottom Nav ──────────────────────────────────────────────
   bottomNav: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
+    flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center',
+    paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.border,
     backgroundColor: colors.bg,
   },
-  navItem: {
-    width: 56, height: 56,
-    borderRadius: radius.md,
-    justifyContent: 'center', alignItems: 'center',
-  },
-  navActive: { backgroundColor: colors.brandLight },
-  navGameImg: { width: 44, height: 44 },
-  emptyText: {
-    textAlign: 'center',
-    marginTop: 40,
-    fontSize: 14,
-    color: colors.textMuted,
-    fontWeight: '600',
-  },
+  navItem:     { width: 56, height: 56, borderRadius: radius.md, justifyContent: 'center', alignItems: 'center' },
+  navActive:   { backgroundColor: colors.brandLight },
+  navGameImg:  { width: 44, height: 44 },
+  navAvatarWrap: { width: 32, height: 32, borderRadius: 16, overflow: 'hidden', borderWidth: 1.5, borderColor: colors.brand },
+  navAvatarImg:  { width: '100%', height: '100%' },
 });

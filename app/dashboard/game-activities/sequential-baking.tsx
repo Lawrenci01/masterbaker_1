@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -16,15 +16,18 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CoinAnimation from '../../../components/src/CoinAnimation';
 import { colors, spacing, radius } from '../../../components/src/theme';
+import { BrandTitle } from '../../../components/src/ui';
 import { useAuth } from '../../../components/src/context/AuthContext';
 import { achievementsApi } from '../../../components/src/api/progress';
 
-const ACHIEVEMENTS_KEY = 'userAchievements';
+const getUserId = (u) => u?.id ?? u?.user_id ?? u?.student_id ?? u?.uid ?? null;
+const achKey    = (uid) => uid ? `userAchievements_${uid}` : 'userAchievements';
+
+const TIMER_DURATION = 90; // seconds for time attack mode
 
 const IMG = {
-  coin:     require('../../../assets/images/coin.png'),
-  baker:    require('../../../assets/images/baker.png'),
-  gameCtrl: require('../../../assets/images/game-controller.png'),
+  coin:      require('../../../assets/images/coin.png'),
+  gameCtrl:  require('../../../assets/images/game-controller.png'),
   vanilla:   require('../../../assets/images/spot-difference/vanilla-original.png'),
   chocolate: require('../../../assets/images/spot-difference/chocolate-original.png'),
   blueberry: require('../../../assets/images/spot-difference/blueberry-original.png'),
@@ -33,6 +36,34 @@ const IMG = {
   step3: require('../../../assets/images/sequential-baking/step3-filling.png'),
   step4: require('../../../assets/images/sequential-baking/step4-lattice.png'),
   step5: require('../../../assets/images/sequential-baking/step5-bake.png'),
+  // Strawberry Cake Steps
+  straw1: require('../../../assets/images/sequential-baking/strawberry/Prepare.png'),
+  straw2: require('../../../assets/images/sequential-baking/strawberry/Mix.png'),
+  straw3: require('../../../assets/images/sequential-baking/strawberry/Pour.png'),
+  straw4: require('../../../assets/images/sequential-baking/strawberry/Bake.png'),
+  straw5: require('../../../assets/images/sequential-baking/strawberry/Decorate.png'),
+  // Chocolate Cake Steps
+  choc1: require('../../../assets/images/sequential-baking/chocolate/measure.png'),
+  choc2: require('../../../assets/images/sequential-baking/chocolate/cream.png'),
+  choc3: require('../../../assets/images/sequential-baking/chocolate/add.png'),
+  choc4: require('../../../assets/images/sequential-baking/chocolate/mix.png'),
+  choc5: require('../../../assets/images/sequential-baking/chocolate/combine.png'),
+  choc6: require('../../../assets/images/sequential-baking/chocolate/pour.png'),
+  choc7: require('../../../assets/images/sequential-baking/chocolate/bake.png'),
+  choc8: require('../../../assets/images/sequential-baking/chocolate/decorate.png'),
+  // Blueberry Cake Steps
+  blue1: require('../../../assets/images/sequential-baking/blueberry/preheat.png'),
+  blue2: require('../../../assets/images/sequential-baking/blueberry/prepare.png'),
+  blue3: require('../../../assets/images/sequential-baking/blueberry/sift.png'),
+  blue4: require('../../../assets/images/sequential-baking/blueberry/cream.png'),
+  blue5: require('../../../assets/images/sequential-baking/blueberry/add_egg.png'),
+  blue6: require('../../../assets/images/sequential-baking/blueberry/mix.png'),
+  blue7: require('../../../assets/images/sequential-baking/blueberry/add_milk.png'),
+  blue8: require('../../../assets/images/sequential-baking/blueberry/combine.png'),
+  blue9: require('../../../assets/images/sequential-baking/blueberry/pour.png'),
+  blue10: require('../../../assets/images/sequential-baking/blueberry/bake.png'),
+  blue11: require('../../../assets/images/sequential-baking/blueberry/cool.png'),
+  blue12: require('../../../assets/images/sequential-baking/blueberry/frost.png'),
 };
 
 const GAME_BASE_ID = 'sequential_baking';
@@ -50,25 +81,70 @@ const LEVELS = [
 ];
 
 const PIE_STEPS = [
-  { order: 1, label: 'Prepare and roll the crust',        img: IMG.step1 },
-  { order: 2, label: 'Shape the pie crust in the pan',    img: IMG.step2 },
-  { order: 3, label: 'Add the apple filling',             img: IMG.step3 },
-  { order: 4, label: 'Design the lattice top',            img: IMG.step4 },
-  { order: 5, label: 'Bake the pie in the oven',          img: IMG.step5 },
+  { order: 1, label: 'Prepare and roll the crust',     img: IMG.step1 },
+  { order: 2, label: 'Shape the pie crust in the pan', img: IMG.step2 },
+  { order: 3, label: 'Add the apple filling',          img: IMG.step3 },
+  { order: 4, label: 'Design the lattice top',         img: IMG.step4 },
+  { order: 5, label: 'Bake the pie in the oven',       img: IMG.step5 },
 ];
 
+const STRAWBERRY_STEPS = [
+  { order: 1, label: 'Prepare ingredients', img: IMG.straw1 },
+  { order: 2, label: 'Mix ingredients',     img: IMG.straw2 },
+  { order: 3, label: 'Pour into pan',       img: IMG.straw3 },
+  { order: 4, label: 'Bake the cake',       img: IMG.straw4 },
+  { order: 5, label: 'Decorate',            img: IMG.straw5 },
+];
+
+const CHOCOLATE_STEPS = [
+  { order: 1, label: 'Measure ingredients',    img: IMG.choc1 },
+  { order: 2, label: 'Cream butter and sugar', img: IMG.choc2 },
+  { order: 3, label: 'Add eggs',               img: IMG.choc3 },
+  { order: 4, label: 'Mix dry ingredients',    img: IMG.choc4 },
+  { order: 5, label: 'Combine wet and dry',    img: IMG.choc5 },
+  { order: 6, label: 'Pour into pan',          img: IMG.choc6 },
+  { order: 7, label: 'Bake',                   img: IMG.choc7 },
+  { order: 8, label: 'Decorate',               img: IMG.choc8 },
+];
+
+const BLUEBERRY_STEPS = [
+  { order: 1, label: 'Prepare ingredients', img: IMG.blue2 },
+  { order: 2, label: 'Sift dry ingredients', img: IMG.blue3 },
+  { order: 3, label: 'Mix ingredients', img: IMG.blue6 },
+  { order: 4, label: 'Add eggs one at a time', img: IMG.blue5 },
+  { order: 5, label: 'Add milk gradually', img: IMG.blue7 },
+  { order: 6, label: 'Cream butter and sugar', img: IMG.blue4 },
+  { order: 7, label: 'Combine mixtures', img: IMG.blue8 },
+  { order: 8, label: 'Pour into pan', img: IMG.blue9 },
+  { order: 9, label: 'Preheat oven', img: IMG.blue1 },
+  { order: 10, label: 'Bake', img: IMG.blue10 },
+  { order: 11, label: 'Cool the cake', img: IMG.blue11 },
+  { order: 12, label: 'Frost and decorate', img: IMG.blue12 },
+];
+
+const CAKE_LEVEL_STEPS = {
+  strawberry: STRAWBERRY_STEPS,
+  chocolate:  CHOCOLATE_STEPS,
+  blueberry:  BLUEBERRY_STEPS,
+};
+
+// ── Level Select ──────────────────────────────────────────────────────────────
 function LevelSelect({ onSelectLevel, onTimeAttack, unlockedLevels }) {
   return (
-    <View style={styles.levelContainer}>
+    <ScrollView contentContainerStyle={styles.levelContainer} showsVerticalScrollIndicator={false}>
       <Text style={styles.sectionTitle}>Sequential Baking</Text>
-      <Text style={styles.levelsLabel}>LEVELS:</Text>
+      <Text style={styles.levelsLabel}>LEVELS</Text>
       {LEVELS.map((l) => {
         const isUnlocked = l.id === 'strawberry' || unlockedLevels.includes(l.id);
         return (
           <TouchableOpacity
             key={l.id}
             style={[styles.levelRow, !isUnlocked && styles.levelRowLocked]}
-            onPress={() => isUnlocked ? onSelectLevel(l.id) : Alert.alert('Level Locked', 'Perfectly complete the previous level to unlock this one!')}
+            onPress={() =>
+              isUnlocked
+                ? onSelectLevel(l.id)
+                : Alert.alert('Level Locked', 'Perfectly complete the previous level to unlock this one!')
+            }
             activeOpacity={isUnlocked ? 0.82 : 1}
           >
             <Image source={l.thumb} style={[styles.levelThumb, !isUnlocked && { opacity: 0.4 }]} resizeMode="cover" />
@@ -77,6 +153,7 @@ function LevelSelect({ onSelectLevel, onTimeAttack, unlockedLevels }) {
               <Text style={[styles.levelDiff, { color: isUnlocked ? l.diffColor : colors.textMuted }]}>
                 {l.difficulty}
               </Text>
+              <Text style={styles.levelPts}>⭐ 100 pts/correct step</Text>
             </View>
             {!isUnlocked && (
               <View style={styles.lockIconBox}>
@@ -86,25 +163,33 @@ function LevelSelect({ onSelectLevel, onTimeAttack, unlockedLevels }) {
           </TouchableOpacity>
         );
       })}
+
       <TouchableOpacity style={styles.timeAttackBtn} onPress={onTimeAttack}>
         <Ionicons name="timer-outline" size={20} color={colors.brandDark} />
-        <Text style={styles.timeAttackText}>TIME ATTACK</Text>
+        <View>
+          <Text style={styles.timeAttackText}>TIME ATTACK</Text>
+          <Text style={styles.timeAttackSub}>150 pts/step · {TIMER_DURATION}s limit</Text>
+        </View>
       </TouchableOpacity>
-    </View>
+      <Text style={styles.penaltyNote}>⚠️ Try Again deducts 50% of points earned</Text>
+    </ScrollView>
   );
 }
 
-function GameResult({ score, total, isPerfect, levelData, pointsEarned, onNext, onRetry, onHome }) {
+// ── Game Result ───────────────────────────────────────────────────────────────
+function GameResult({ score, total, isPerfect, levelData, pointsEarned, timedOut, onNext, onRetry, onHome }) {
   return (
     <View style={styles.resultContainer}>
       <View style={styles.resultCard}>
         <Ionicons
-          name={isPerfect ? "trophy" : "star-half"}
+          name={isPerfect ? 'trophy' : timedOut ? 'time' : 'star-half'}
           size={64}
-          color={isPerfect ? "#F59E0B" : colors.brand}
+          color={isPerfect ? '#F59E0B' : timedOut ? colors.error : colors.brand}
           style={{ marginBottom: 16 }}
         />
-        <Text style={styles.resultTitle}>{isPerfect ? 'PERFECT!' : 'Good Effort!'}</Text>
+        <Text style={styles.resultTitle}>
+          {isPerfect ? 'PERFECT!' : timedOut ? "TIME'S UP!" : 'Good Effort!'}
+        </Text>
         <Text style={styles.resultScore}>Score: {score} / {total}</Text>
 
         <View style={styles.pointsBox}>
@@ -114,66 +199,134 @@ function GameResult({ score, total, isPerfect, levelData, pointsEarned, onNext, 
         </View>
 
         <Text style={styles.resultSub}>
-          {isPerfect
+          {timedOut
+            ? "Time ran out! Try again to earn points."
+            : isPerfect
             ? 'You unlocked the next level and earned an achievement!'
             : 'Complete the sequence without mistakes to unlock the next level.'}
         </Text>
 
         <View style={styles.resultActions}>
-          {isPerfect && levelData.id !== 'blueberry' ? (
-            <TouchableOpacity style={[styles.actionBtn, styles.btnNext]} onPress={() => onNext('next')}>
-              <Text style={styles.actionBtnText}>Next Level</Text>
-            </TouchableOpacity>
+          {isPerfect ? (
+            <>
+              {LEVELS.findIndex((l) => l.id === levelData.id) < LEVELS.length - 1 && (
+                <TouchableOpacity style={[styles.actionBtn, styles.btnNext]} onPress={() => onNext('next')}>
+                  <Text style={styles.actionBtnText}>Next Level</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity style={[styles.actionBtn, styles.btnHome]} onPress={onHome}>
+                <Text style={styles.actionBtnText}>Go Back Home</Text>
+              </TouchableOpacity>
+            </>
           ) : (
-            <TouchableOpacity style={[styles.actionBtn, styles.btnRetry]} onPress={onRetry}>
-              <Text style={styles.actionBtnText}>Try Again</Text>
-            </TouchableOpacity>
+            <>
+              <TouchableOpacity style={[styles.actionBtn, styles.btnRetry]} onPress={onRetry}>
+                <Text style={styles.actionBtnText}>Try Again  (-50% pts)</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.actionBtn, styles.btnHome]} onPress={onHome}>
+                <Text style={styles.actionBtnText}>Go Back Home</Text>
+              </TouchableOpacity>
+            </>
           )}
-          <TouchableOpacity style={[styles.actionBtn, styles.btnHome]} onPress={onHome}>
-            <Text style={styles.actionBtnText}>Back Home</Text>
-          </TouchableOpacity>
         </View>
       </View>
     </View>
   );
 }
 
-function GamePlay({ onBack, onComplete, levelId }) {
-  const [tapped, setTapped] = useState([]);
+// ── GamePlay ──────────────────────────────────────────────────────────────────
+function GamePlay({ onBack, onComplete, levelId, isTimeAttack, path }) {
+  const [tapped,   setTapped]   = useState([]);
   const [mistakes, setMistakes] = useState(0);
-  const [done, setDone] = useState(false);
+  const [done,     setDone]     = useState(false);
+  const [timeLeft, setTimeLeft] = useState(isTimeAttack ? TIMER_DURATION : null);
+  const gameFinishedRef = useRef(false);
 
-  const [displayOrder] = useState(() =>
-    [...PIE_STEPS].sort(() => Math.random() - 0.5)
-  );
+  const steps = path === 'pie' ? PIE_STEPS : (CAKE_LEVEL_STEPS[levelId] || STRAWBERRY_STEPS);
 
+  const [displayOrder] = useState(() => [...steps].sort(() => Math.random() - 0.5));
   const nextExpected = tapped.length + 1;
 
+  useEffect(() => {
+    if (!isTimeAttack) return;
+    const interval = setInterval(() => {
+      setTimeLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval);
+          if (!gameFinishedRef.current) {
+            gameFinishedRef.current = true;
+            onComplete(0, steps.length, false, { id: levelId }, true);
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
   const handleTap = (step) => {
-    if (done || tapped.find((s) => s.order === step.order)) return;
+    if (done || gameFinishedRef.current || tapped.find((s) => s.order === step.order)) return;
     if (step.order === nextExpected) {
       const newTapped = [...tapped, step];
       setTapped(newTapped);
-      if (newTapped.length === PIE_STEPS.length) {
+      if (newTapped.length === steps.length) {
+        if (gameFinishedRef.current) return;
+        gameFinishedRef.current = true;
         setDone(true);
-        const isPerfect = mistakes === 0;
-        onComplete(PIE_STEPS.length, PIE_STEPS.length, isPerfect, { id: levelId });
+        const isPerfect  = mistakes === 0;
+        const finalScore = Math.max(0, steps.length - mistakes);
+        onComplete(finalScore, steps.length, isPerfect, { id: levelId }, false);
       }
     } else {
-      setMistakes(m => m + 1);
-      Alert.alert('Wrong Step', 'That is not the correct next step in the baking process!');
+      setMistakes((m) => m + 1);
+      Alert.alert('Wrong Step!', 'That is not the correct next step in the baking process!');
     }
   };
 
   const isTapped = (step) => tapped.find((s) => s.order === step.order);
+  const timerColor = isTimeAttack && timeLeft <= 10 ? colors.error : colors.brandDark;
 
   return (
-    <ScrollView contentContainerStyle={styles.gameContent}>
-      <Text style={styles.pageTitle}>Tap the sequence</Text>
+    <ScrollView contentContainerStyle={styles.gameContent} showsVerticalScrollIndicator={false}>
+      {/* Timer bar */}
+      {isTimeAttack && (
+        <View style={styles.timerBar}>
+          <Ionicons name="timer" size={16} color={timerColor} />
+          <Text style={[styles.timerText, { color: timerColor }]}>{timeLeft}s</Text>
+          <View style={styles.timerTrack}>
+            <View
+              style={[
+                styles.timerFill,
+                {
+                  width: `${(timeLeft / TIMER_DURATION) * 100}%`,
+                  backgroundColor: timerColor,
+                },
+              ]}
+            />
+          </View>
+        </View>
+      )}
+
+      <Text style={styles.gameTitle}>Sequential Baking</Text>
       <Text style={styles.gameSubtitle}>
-        Tap the steps in the correct baking order (1 → {PIE_STEPS.length})
+        Tap the steps in the correct baking order (1 → {steps.length})
       </Text>
 
+      {/* Progress + mistakes */}
+      <View style={styles.progressRow}>
+        <View style={styles.progressBadge}>
+          <Text style={styles.progressText}>Step {tapped.length} / {steps.length}</Text>
+        </View>
+        {mistakes > 0 && (
+          <View style={styles.mistakeBadge}>
+            <Ionicons name="close-circle" size={14} color={colors.error} />
+            <Text style={styles.mistakeText}>{mistakes} mistake{mistakes !== 1 ? 's' : ''}</Text>
+          </View>
+        )}
+      </View>
+
+      {/* Step cards */}
       <View style={styles.stepsContainer}>
         {displayOrder.map((step) => {
           const tappedStep = isTapped(step);
@@ -183,7 +336,7 @@ function GamePlay({ onBack, onComplete, levelId }) {
               style={[styles.stepCard, tappedStep && styles.stepCardDone]}
               onPress={() => handleTap(step)}
               activeOpacity={0.8}
-              disabled={!!tappedStep || done}
+              disabled={!!tappedStep || done || gameFinishedRef.current}
             >
               {tappedStep && (
                 <View style={styles.orderBadge}>
@@ -196,6 +349,9 @@ function GamePlay({ onBack, onComplete, levelId }) {
               <Text style={[styles.stepLabel, tappedStep && styles.stepLabelDone]}>
                 {step.label}
               </Text>
+              {tappedStep && (
+                <Ionicons name="checkmark-circle" size={22} color={colors.success} />
+              )}
             </TouchableOpacity>
           );
         })}
@@ -204,7 +360,9 @@ function GamePlay({ onBack, onComplete, levelId }) {
   );
 }
 
+// ── Bottom Nav ────────────────────────────────────────────────────────────────
 function BottomNav({ router, activeTab }) {
+  const { profileImage } = useAuth();
   return (
     <View style={styles.bottomNav}>
       <TouchableOpacity
@@ -223,42 +381,65 @@ function BottomNav({ router, activeTab }) {
         style={[styles.navItem, activeTab === 'profile' && styles.navActive]}
         onPress={() => router.push('/dashboard/profile')}
       >
-        <Ionicons name="person-circle" size={32} color={colors.brandDark} />
+        {profileImage ? (
+          <View style={styles.navAvatarWrap}>
+            <Image source={{ uri: profileImage }} style={styles.navAvatarImg} />
+          </View>
+        ) : (
+          <Ionicons name="person-circle" size={32} color={colors.brandDark} />
+        )}
       </TouchableOpacity>
     </View>
   );
 }
 
+// ── Screen ────────────────────────────────────────────────────────────────────
 export default function SequentialBakingScreen() {
   const router = useRouter();
-  const { path } = useLocalSearchParams();
+  const { path, timeAttack: timeAttackParam } = useLocalSearchParams();
   const { user, coins, addCoins, gameProgress, unlockLevel } = useAuth();
-  const [selectedLevel, setSelectedLevel] = useState(null);
-  const [result, setSelectedResult] = useState(null);
-  const [achievementPopup, setAchievementPopup] = useState(null);
-  const [coinAnimKey, setCoinAnimKey] = useState(0);
-  const [showCoinAnim, setShowCoinAnim] = useState(false);
 
-  const gameId = `${GAME_BASE_ID}_${path || 'cake'}`;
+  const [selectedLevel,    setSelectedLevel]    = useState(null);
+  const [result,           setSelectedResult]   = useState(null);
+  const [achievementPopup, setAchievementPopup] = useState(null);
+  const [coinAnimKey,      setCoinAnimKey]      = useState(0);
+  const [showCoinAnim,     setShowCoinAnim]     = useState(false);
+  const [isTimeAttack,     setIsTimeAttack]     = useState(timeAttackParam === 'true');
+  const [retryCount,       setRetryCount]       = useState(0);
+
+  const gameId   = `${GAME_BASE_ID}_${path || 'cake'}`;
   const unlocked = gameProgress[gameId] || [];
 
-  const handleComplete = (score, total, isPerfect, levelData) => {
-    const pointsEarned = score * 20;
+  const handleComplete = (score, total, isPerfect, levelData, timedOut = false) => {
+    const basePoints   = isTimeAttack
+      ? (timedOut ? 0 : score * 150)
+      : score * 100;
+    const pointsEarned = Math.floor(basePoints * (retryCount > 0 ? 0.5 : 1));
     addCoins(pointsEarned);
 
     if (isPerfect) {
       const currentIdx = LEVELS.findIndex((l) => l.id === levelData.id);
       if (currentIdx !== -1 && currentIdx < LEVELS.length - 1) {
         unlockLevel(gameId, LEVELS[currentIdx + 1].id);
+      } else if (levelData.id === 'blueberry') {
+        // Unlock next GAME activity: Spot the Difference
+        unlockLevel('games_list', 'spot_difference');
       }
       const ach = LEVEL_ACHIEVEMENTS[levelData.id];
       if (ach) {
-        AsyncStorage.getItem(ACHIEVEMENTS_KEY)
+        const uid = getUserId(user);
+        const key = achKey(uid);
+        AsyncStorage.getItem(key)
           .then((stored) => {
             const existing = stored ? JSON.parse(stored) : [];
-            if (!existing.find((a) => a.id === ach.id)) {
-              return AsyncStorage.setItem(ACHIEVEMENTS_KEY, JSON.stringify([...existing, { ...ach, date: new Date().toISOString() }]));
+            const idx = existing.findIndex((a) => a.id === ach.id);
+            if (idx >= 0) {
+              existing[idx].count = (existing[idx].count || 1) + 1;
+              existing[idx].date  = new Date().toISOString();
+            } else {
+              existing.push({ ...ach, count: 1, date: new Date().toISOString() });
             }
+            return AsyncStorage.setItem(key, JSON.stringify(existing));
           })
           .catch(() => {});
         achievementsApi.unlock(ach.id || `achievement_sequential_baking_${levelData.id}`, user?.user_id).catch(() => {});
@@ -266,13 +447,14 @@ export default function SequentialBakingScreen() {
       }
     }
 
-    setSelectedResult({ score, total, isPerfect, levelData, pointsEarned });
-    setShowCoinAnim(true);
-    setCoinAnimKey((k) => k + 1);
+    setSelectedResult({ score, total, isPerfect, levelData, pointsEarned, timedOut });
+    setShowCoinAnim(pointsEarned > 0);
+    if (pointsEarned > 0) setCoinAnimKey((k) => k + 1);
   };
 
   return (
     <SafeAreaView style={styles.safe}>
+      {/* Achievement modal */}
       <Modal visible={!!achievementPopup} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <View style={styles.achievementCard}>
@@ -287,21 +469,28 @@ export default function SequentialBakingScreen() {
         </View>
       </Modal>
 
+      {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={() => result ? setSelectedResult(null) : (selectedLevel ? setSelectedLevel(null) : router.back())}
+          onPress={() =>
+            result
+              ? setSelectedResult(null)
+              : selectedLevel
+              ? setSelectedLevel(null)
+              : router.back()
+          }
           style={styles.headerBtn}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <Ionicons name="chevron-back" size={28} color={colors.brandDark} />
         </TouchableOpacity>
-        <Text style={styles.brand}>MasterBakes</Text>
+        <BrandTitle />
         <View style={styles.headerRight}>
           <View style={styles.coinBadge}>
             <Image source={IMG.coin} style={styles.coinImg} />
             <Text style={styles.coinText}>{coins}</Text>
           </View>
-          <TouchableOpacity 
+          <TouchableOpacity
             style={styles.headerBtn}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             onPress={() => router.push('/dashboard/settings')}
@@ -319,26 +508,32 @@ export default function SequentialBakingScreen() {
               const currentIdx = LEVELS.findIndex((l) => l.id === result.levelData.id);
               setSelectedResult(null);
               setSelectedLevel(LEVELS[currentIdx + 1].id);
+              setRetryCount(0);
             }}
-            onRetry={() => setSelectedResult(null)}
+            onRetry={() => {
+              setRetryCount((r) => r + 1);
+              setSelectedResult(null);
+            }}
             onHome={() => router.replace('/dashboard')}
           />
         ) : selectedLevel ? (
           <GamePlay
             levelId={selectedLevel}
+            path={path}
             onBack={() => setSelectedLevel(null)}
             onComplete={handleComplete}
+            isTimeAttack={isTimeAttack}
           />
         ) : (
           <LevelSelect
-            onSelectLevel={setSelectedLevel}
-            onTimeAttack={() => setSelectedLevel('strawberry')}
+            onSelectLevel={(id) => { setSelectedLevel(id); setRetryCount(0); }}
+            onTimeAttack={() => { setIsTimeAttack(true); setSelectedLevel('strawberry'); setRetryCount(0); }}
             unlockedLevels={unlocked}
           />
         )}
       </View>
 
-      <BottomNav router={router} activeTab="games" />
+      {(!selectedLevel && !result) && <BottomNav router={router} activeTab="games" />}
 
       {showCoinAnim && (
         <CoinAnimation key={coinAnimKey} onFinish={() => setShowCoinAnim(false)} />
@@ -347,10 +542,9 @@ export default function SequentialBakingScreen() {
   );
 }
 
+// ── Styles ────────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  scroll: { flex: 1 },
-  scrollContent: { flexGrow: 1, justifyContent: 'center' },
 
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
@@ -358,55 +552,91 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1, borderBottomColor: colors.border,
   },
   headerBtn: { width: 36, alignItems: 'center' },
-  brand: { fontSize: 18, fontWeight: '800', fontStyle: 'italic', color: colors.brandDark, fontFamily: 'serif' },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   coinBadge: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: colors.brandLight, borderRadius: radius.full,
-    paddingHorizontal: 8, paddingVertical: 4, gap: 4, borderWidth: 1, borderColor: colors.border,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: colors.brandLight,
+    borderRadius: radius.full, paddingHorizontal: 8, paddingVertical: 4, gap: 4,
+    borderWidth: 1, borderColor: colors.border,
   },
   coinImg: { width: 18, height: 18 },
   coinText: { fontSize: 13, fontWeight: '700', color: colors.brandDark },
 
   // Level Select
-  levelContainer: { padding: spacing.md },
-  sectionTitle: { fontSize: 20, fontWeight: '700', color: colors.text, marginBottom: 20, fontStyle: 'italic' },
-  levelsLabel: { fontSize: 12, fontWeight: '800', color: colors.text, letterSpacing: 1, marginBottom: 12 },
+  levelContainer: { padding: spacing.md, paddingBottom: 32 },
+  sectionTitle: { fontSize: 22, fontWeight: '800', color: colors.brandDark, marginBottom: 6, textAlign: 'center' },
+  levelsLabel:  { fontSize: 12, fontWeight: '800', color: colors.textMuted, letterSpacing: 1.5, marginBottom: 12, textAlign: 'center' },
   levelRow: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: colors.white, borderRadius: radius.lg,
-    borderWidth: 1.5, borderColor: colors.border, marginBottom: 10, overflow: 'hidden', paddingRight: 12,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: colors.white,
+    borderRadius: radius.xl, borderWidth: 1.5, borderColor: colors.border,
+    marginBottom: 10, overflow: 'hidden', paddingRight: 12,
+    shadowColor: colors.brandDark, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 2,
   },
-  levelRowLocked: { backgroundColor: '#F0F0F0', borderColor: colors.border },
-  levelThumb: { width: 72, height: 72, backgroundColor: '#F5EDE0' },
-  levelInfo: { flex: 1, paddingHorizontal: 14 },
-  levelName: { fontSize: 14, fontWeight: '800', color: colors.text, letterSpacing: 0.5 },
-  levelDiff: { fontSize: 13, fontWeight: '600', fontStyle: 'italic', marginTop: 2 },
+  levelRowLocked: { backgroundColor: '#F5F5F5' },
+  levelThumb: { width: 80, height: 80, backgroundColor: '#F5EDE0' },
+  levelInfo: { flex: 1, paddingHorizontal: 14, gap: 2 },
+  levelName: { fontSize: 14, fontWeight: '800', color: colors.text, letterSpacing: 0.3 },
+  levelDiff: { fontSize: 13, fontWeight: '600', fontStyle: 'italic' },
+  levelPts:  { fontSize: 11, color: colors.brand, fontWeight: '600', marginTop: 2 },
   lockIconBox: { width: 32, alignItems: 'center' },
   timeAttackBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    backgroundColor: colors.white, borderRadius: radius.lg, borderWidth: 1.5, borderColor: colors.border,
-    paddingVertical: 16, marginTop: 8,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
+    borderRadius: radius.full, borderWidth: 2, borderColor: colors.brandDark,
+    paddingVertical: 16, marginTop: 12, backgroundColor: 'transparent',
   },
-  timeAttackText: { fontSize: 15, fontWeight: '700', color: colors.text },
+  timeAttackText: { fontSize: 16, fontWeight: '800', color: colors.brandDark, letterSpacing: 1 },
+  timeAttackSub:  { fontSize: 11, color: colors.textMuted, textAlign: 'center', marginTop: 2 },
+  penaltyNote: {
+    fontSize: 12, color: colors.textMuted, fontStyle: 'italic', textAlign: 'center', marginTop: 12,
+  },
 
   // Gameplay
-  gameContent: { padding: spacing.md, paddingBottom: 32 },
-  pageTitle: { fontSize: 20, fontWeight: '800', color: colors.brandDark, textAlign: 'center', marginBottom: 6, fontStyle: 'italic' },
-  gameSubtitle: { fontSize: 13, color: colors.textMuted, textAlign: 'center', marginBottom: 20 },
-  stepsContainer: { gap: 12 },
+  gameContent: { padding: spacing.md, paddingBottom: 40 },
+  timerBar: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: colors.white, borderRadius: radius.lg,
+    borderWidth: 1.5, borderColor: colors.border,
+    paddingHorizontal: 12, paddingVertical: 10, marginBottom: 16,
+  },
+  timerText:  { fontSize: 15, fontWeight: '800', minWidth: 32 },
+  timerTrack: { flex: 1, height: 8, backgroundColor: colors.border, borderRadius: 4, overflow: 'hidden' },
+  timerFill:  { height: '100%', borderRadius: 4 },
+
+  gameTitle: {
+    fontSize: 20, fontWeight: '800', color: colors.brandDark, textAlign: 'center', marginBottom: 4,
+  },
+  gameSubtitle: { fontSize: 13, color: colors.textMuted, textAlign: 'center', marginBottom: 14, fontStyle: 'italic' },
+
+  progressRow: { flexDirection: 'row', gap: 8, marginBottom: 14, justifyContent: 'center' },
+  progressBadge: {
+    backgroundColor: colors.brandLight, borderRadius: radius.full,
+    paddingHorizontal: 14, paddingVertical: 6, borderWidth: 1, borderColor: colors.border,
+  },
+  progressText: { fontSize: 13, fontWeight: '700', color: colors.brandDark },
+  mistakeBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#FEF2F2', borderRadius: radius.full,
+    paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: colors.error,
+  },
+  mistakeText: { fontSize: 13, fontWeight: '700', color: colors.error },
+
+  stepsContainer: { gap: 10, marginBottom: 16 },
   stepCard: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: colors.white, borderRadius: radius.xl,
-    borderWidth: 1.5, borderColor: colors.border, padding: 10, gap: 12, position: 'relative',
+    flexDirection: 'row', alignItems: 'center', backgroundColor: colors.white,
+    borderRadius: radius.xl, borderWidth: 1.5, borderColor: colors.border,
+    padding: 12, gap: 12, position: 'relative',
+    shadowColor: colors.brandDark, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 2,
   },
-  stepCardDone: { borderColor: colors.success, backgroundColor: '#E8F8F0' },
+  stepCardDone: { borderColor: colors.success, backgroundColor: colors.successLight },
   orderBadge: {
-    position: 'absolute', top: -8, left: -8, width: 26, height: 26, borderRadius: 13,
+    position: 'absolute', top: -8, left: -8, width: 28, height: 28, borderRadius: 14,
     backgroundColor: colors.brand, justifyContent: 'center', alignItems: 'center', zIndex: 1,
+    shadowColor: colors.brandDark, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3, shadowRadius: 4, elevation: 4,
   },
-  orderBadgeText: { color: colors.white, fontWeight: '700', fontSize: 12 },
-  stepImageBox: { width: 72, height: 60, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.brandLight },
-  stepImg: { width: '100%', height: '100%' },
-  stepLabel: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.text, lineHeight: 20 },
-  stepLabelDone: { color: colors.success },
+  orderBadgeText: { color: colors.white, fontWeight: '800', fontSize: 13 },
+  stepImageBox: { width: 76, height: 64, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.brandLight },
+  stepImg:      { width: '100%', height: '100%' },
+  stepLabel:     { flex: 1, fontSize: 14, fontWeight: '600', color: colors.text, lineHeight: 20 },
+  stepLabelDone: { color: colors.success, fontWeight: '700' },
 
   // Result
   resultContainer: { flex: 1, justifyContent: 'center', padding: spacing.lg },
@@ -415,22 +645,22 @@ const styles = StyleSheet.create({
     alignItems: 'center', borderWidth: 2, borderColor: colors.border,
     shadowColor: colors.brandDark, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 12, elevation: 5,
   },
-  resultTitle: { fontSize: 24, fontWeight: '900', color: colors.brandDark, marginBottom: 8, fontFamily: 'serif' },
+  resultTitle: { fontSize: 26, fontWeight: '900', color: colors.brandDark, marginBottom: 8 },
   resultScore: { fontSize: 20, fontWeight: '700', color: colors.text, marginBottom: 12 },
   pointsBox: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     backgroundColor: colors.brandLight, borderRadius: radius.lg, borderWidth: 1.5, borderColor: colors.border,
     paddingHorizontal: 16, paddingVertical: 10, marginBottom: 14,
   },
-  pointsCoin: { width: 22, height: 22 },
+  pointsCoin:  { width: 22, height: 22 },
   pointsLabel: { fontSize: 14, fontWeight: '600', color: colors.brandDark },
   pointsValue: { fontSize: 18, fontWeight: '900', color: colors.brandDark },
   resultSub: { fontSize: 14, color: colors.textMuted, textAlign: 'center', marginBottom: 24, lineHeight: 20 },
   resultActions: { width: '100%', gap: 12 },
   actionBtn: { borderRadius: radius.full, paddingVertical: 14, alignItems: 'center' },
-  btnNext: { backgroundColor: colors.success },
+  btnNext:  { backgroundColor: colors.success },
   btnRetry: { backgroundColor: colors.brand },
-  btnHome: { backgroundColor: colors.brandDark },
+  btnHome:  { backgroundColor: colors.brandDark },
   actionBtnText: { color: colors.white, fontWeight: '700', fontSize: 16 },
 
   // Achievement Modal
@@ -442,12 +672,10 @@ const styles = StyleSheet.create({
     alignItems: 'center', borderWidth: 2, borderColor: '#F59E0B', width: '100%',
     shadowColor: '#F59E0B', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 12, elevation: 8,
   },
-  achPopupTitle: { fontSize: 13, fontWeight: '800', color: colors.textMuted, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 8 },
-  achPopupName: { fontSize: 22, fontWeight: '900', color: colors.brandDark, textAlign: 'center', marginBottom: 6 },
-  achPopupDesc: { fontSize: 14, color: colors.textMuted, textAlign: 'center', marginBottom: 20, lineHeight: 20 },
-  achPopupBtn: {
-    backgroundColor: '#F59E0B', borderRadius: radius.full, paddingVertical: 12, paddingHorizontal: 32,
-  },
+  achPopupTitle:   { fontSize: 13, fontWeight: '800', color: colors.textMuted, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 8 },
+  achPopupName:    { fontSize: 22, fontWeight: '900', color: colors.brandDark, textAlign: 'center', marginBottom: 6 },
+  achPopupDesc:    { fontSize: 14, color: colors.textMuted, textAlign: 'center', marginBottom: 20, lineHeight: 20 },
+  achPopupBtn:     { backgroundColor: '#F59E0B', borderRadius: radius.full, paddingVertical: 12, paddingHorizontal: 32 },
   achPopupBtnText: { color: colors.white, fontWeight: '800', fontSize: 15 },
 
   // Bottom Nav
@@ -458,4 +686,6 @@ const styles = StyleSheet.create({
   navItem: { width: 56, height: 56, borderRadius: radius.md, justifyContent: 'center', alignItems: 'center' },
   navActive: { backgroundColor: colors.brandLight },
   navGameImg: { width: 44, height: 44 },
+  navAvatarWrap: { width: 32, height: 32, borderRadius: 16, overflow: 'hidden', borderWidth: 1.5, borderColor: colors.brand },
+  navAvatarImg: { width: '100%', height: '100%' },
 });
