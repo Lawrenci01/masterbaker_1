@@ -19,6 +19,7 @@ import { colors, spacing, radius } from '../../../components/src/theme';
 import { BrandTitle } from '../../../components/src/ui';
 import { useAuth } from '../../../components/src/context/AuthContext';
 import { achievementsApi } from '../../../components/src/api/progress';
+import { getAchievementIcon } from '../../../components/src/achievements';
 
 const getUserId = (u) => u?.id ?? u?.user_id ?? u?.student_id ?? u?.uid ?? null;
 const achKey    = (uid) => uid ? `userAchievements_${uid}` : 'userAchievements';
@@ -491,7 +492,7 @@ export default function SequentialBakingScreen() {
       <Modal visible={!!achievementPopup} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <View style={styles.achievementCard}>
-            <Ionicons name="trophy" size={48} color="#F59E0B" style={{ marginBottom: 12 }} />
+            <Image source={getAchievementIcon(achievementPopup?.id)} style={{ width: 80, height: 80, marginBottom: 12 }} resizeMode="contain" />
             <Text style={styles.achPopupTitle}>Achievement Unlocked!</Text>
             <Text style={styles.achPopupName}>{achievementPopup?.title}</Text>
             <Text style={styles.achPopupDesc}>{achievementPopup?.desc}</Text>

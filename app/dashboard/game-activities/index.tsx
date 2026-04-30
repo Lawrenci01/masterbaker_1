@@ -16,6 +16,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors, spacing, radius } from '../../../components/src/theme';
 import { coursesApi } from '../../../components/src/api/courses';
 import { achievementsApi } from '../../../components/src/api/progress';
+import { getAchievementIcon } from '../../../components/src/achievements';
 import { useAuth } from '../../../components/src/context/AuthContext';
 
 const getUserId = (u) => u?.id ?? u?.user_id ?? u?.student_id ?? u?.uid ?? null;
@@ -199,7 +200,7 @@ export default function GameActivitiesScreen() {
             achievements.map((ach) => (
               <View key={ach.id} style={styles.achRow}>
                 <View style={styles.achIconWrap}>
-                  <Ionicons name="trophy" size={20} color={colors.white} />
+                  <Image source={getAchievementIcon(ach.id)} style={styles.achBadgeImg} resizeMode="contain" />
                 </View>
                 <View style={styles.achInfo}>
                   <Text style={styles.achTitle}>{ach.title || ach.name}</Text>
@@ -375,9 +376,16 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(139,94,60,0.1)',
   },
   achIconWrap: {
-    width: 40, height: 40, borderRadius: 20,
-    backgroundColor: '#8B5E3C',
-    justifyContent: 'center', alignItems: 'center',
+    width: 48,
+    height: 48,
+    borderRadius: radius.md,
+    backgroundColor: colors.brandLight,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  achBadgeImg: {
+    width: 40,
+    height: 40,
   },
   achInfo: { flex: 1 },
   achTitle: { fontSize: 14, fontWeight: '800', color: colors.text, marginBottom: 2 },

@@ -17,6 +17,7 @@ import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../../components/src/context/AuthContext';
 import { achievementsApi } from '../../components/src/api/progress';
+import { getAchievementIcon } from '../../components/src/achievements';
 import { colors, spacing, radius } from '../../components/src/theme';
 import { BrandTitle } from '../../components/src/ui';
 
@@ -176,8 +177,21 @@ export default function ProfileScreen() {
                   <Text style={styles.editBtnText}>Edit Profile</Text>
                 </TouchableOpacity>
                 <View style={styles.badgeRow}>
-                  <View style={styles.badgePill}><Text style={styles.badgeText}>BDG</Text></View>
-                  <View style={styles.badgePill}><Text style={styles.badgeText}>BDG</Text></View>
+                  {achievements.length > 0 ? (
+                    achievements.slice(0, 3).map((ach) => (
+                      <View key={ach.id} style={styles.headerBadge}>
+                        <Image 
+                          source={getAchievementIcon(ach.id)} 
+                          style={styles.headerBadgeImg} 
+                          resizeMode="contain" 
+                        />
+                      </View>
+                    ))
+                  ) : (
+                    <View style={styles.noBadgePill}>
+                      <Ionicons name="trophy-outline" size={18} color="#D2B48C" />
+                    </View>
+                  )}
                 </View>
               </View>
             </View>
@@ -199,7 +213,7 @@ export default function ProfileScreen() {
             visibleAchievements.map((ach) => (
               <View key={ach.id} style={styles.achRow}>
                 <View style={styles.achIconWrap}>
-                  <Ionicons name="trophy" size={22} color={colors.white} />
+                  <Image source={getAchievementIcon(ach.id)} style={styles.achBadgeImg} resizeMode="contain" />
                 </View>
                 <View style={styles.achInfo}>
                   <Text style={styles.achTitle}>{ach.title || ach.name}</Text>
@@ -287,20 +301,36 @@ const styles = StyleSheet.create({
   editBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   editBtnText: { fontSize: 14, color: colors.brand, fontWeight: '600' },
   badgeRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
-  badgePill: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#8B5E3C',
+  headerBadge: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#FDF7F0',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#000',
+    borderWidth: 1.5,
+    borderColor: '#E9D7C3',
+    shadowColor: colors.brandDark,
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.08,
     shadowRadius: 4,
     elevation: 2,
   },
-  badgeText: { fontSize: 10, color: colors.white, fontWeight: '900' },
+  headerBadgeImg: {
+    width: 38,
+    height: 38,
+  },
+  noBadgePill: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#F5EDE0',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderStyle: 'dashed',
+    borderWidth: 1.5,
+    borderColor: '#D2B48C',
+  },
 
   // Achievements Card
   achievementsCard: {
@@ -337,12 +367,16 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(139,94,60,0.1)',
   },
   achIconWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#8B5E3C',
+    width: 48,
+    height: 48,
+    borderRadius: radius.md,
+    backgroundColor: colors.brandLight,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  achBadgeImg: {
+    width: 40,
+    height: 40,
   },
   achEmpty: { alignItems: 'center', paddingVertical: 24, gap: 8 },
   achEmptyTitle: { fontSize: 15, fontWeight: '700', color: colors.textMuted },

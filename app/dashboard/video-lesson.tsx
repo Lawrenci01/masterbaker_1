@@ -19,6 +19,7 @@ import { colors, spacing, radius } from '../../components/src/theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { studentApi } from '../../components/src/api/student';
 import { gamificationApi, achievementsApi } from '../../components/src/api/progress';
+import { getAchievementIcon } from '../../components/src/achievements';
 import { useAuth } from '../../components/src/context/AuthContext';
 
 const getUserId = (u) => u?.id ?? u?.user_id ?? u?.student_id ?? u?.uid ?? null;
@@ -344,7 +345,7 @@ function MultipleSelect({ checkpoint, onAnswer }) {
 }
 
 // ─── Result Screen ────────────────────────────────────────────────────────────
-function ResultScreen({ score, total, passed, coins, user, summary, onRetry, onHome }) {
+function ResultScreen({ score, total, passed, coins, user, summary, onRetry, onHome, resolvedActivityId }) {
   const [showCoins, setShowCoins] = useState(true);
 
   const raw  = user?.name ?? user?.firstname ?? user?.firstName ?? '';
@@ -368,9 +369,9 @@ function ResultScreen({ score, total, passed, coins, user, summary, onRetry, onH
           onPress={onHome}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
-          <Ionicons name="chevron-back" size={28} color={colors.brandDark} />
+          <Ionicons name="arrow-back" size={24} color="#8B5E3C" />
         </TouchableOpacity>
-        <Text style={styles.brand}>MasterBaker</Text>
+        <Text style={styles.brandTitle}>MasterBaker</Text>
         <View style={styles.headerBtn} />
       </View>
 
@@ -385,7 +386,11 @@ function ResultScreen({ score, total, passed, coins, user, summary, onRetry, onH
           {displayPassed && (
             <View style={styles.achievementBadge}>
               <View style={styles.achIconWrap}>
-                <Ionicons name="trophy" size={20} color={colors.white} />
+                <Image 
+                  source={getAchievementIcon(`lesson_complete_${resolvedActivityId ?? 'video'}`)} 
+                  style={{ width: 32, height: 32 }} 
+                  resizeMode="contain" 
+                />
               </View>
               <View style={styles.achInfo}>
                 <Text style={styles.achTitle}>Activity Completed!</Text>
@@ -435,39 +440,36 @@ const getYouTubeId = (url) => {
   return (match && match[2].length === 11) ? match[2] : url;
 };
 
-const BREAD_MAKING_CHECKPOINTS = [
-  // Checkpoint 1: Major Ingredients in Baking (1:30)
-  { id: 'q1', timestamp: 90, orderIndex: 1, type: 'fill_blank', title: 'Major Ingredients', question: 'According to the video, what is the most common type of flour used in bread making because of its high protein content?', answer: 'Bread Flour' },
-  { id: 'q2', timestamp: 90, orderIndex: 2, type: 'multiple_choice', title: 'Major Ingredients', question: 'Which ingredient is described as providing the "sweetness" and helping the crust brown through caramelization?', choices: ['Yeast', 'Sugar', 'Salt', 'Shortening'], answer: 'Sugar' },
-  { id: 'q3', timestamp: 90, orderIndex: 3, type: 'true_false', title: 'Major Ingredients', question: 'The video states that "shortening" is used to make the baked product tender and flaky.', answer: 'true' },
+const CAKE_PATH_CHECKPOINTS = [
+  // Checkpoint 1: Major Ingredients in Cake Making
+  { id: 'cake_q1', timestamp: 45, orderIndex: 1, type: 'multiple_choice', title: 'Major Ingredients', question: 'Which type of flour is most commonly used in cake making for a tender crumb?', choices: ['Bread Flour', 'Cake Flour', 'All-purpose Flour', 'Whole Wheat Flour'], answer: 'Cake Flour' },
+  { id: 'cake_q2', timestamp: 45, orderIndex: 2, type: 'true_false', title: 'Major Ingredients', question: 'Sugar not only adds sweetness but also helps in tenderizing the cake and retaining moisture.', answer: 'true' },
   
-  // Checkpoint 2: Minor Ingredients and Leavening (2:40)
-  { id: 'q4', timestamp: 160, orderIndex: 4, type: 'fill_blank', title: 'Minor Ingredients', question: 'What is the biological leavening agent mentioned in the video that produces carbon dioxide to make the dough rise?', answer: 'Yeast' },
-  { id: 'q5', timestamp: 160, orderIndex: 5, type: 'multiple_choice', title: 'Minor Ingredients', question: 'What is the primary function of salt in the dough, as explained in the lesson?', choices: ['To make the dough rise faster', 'To provide the main structure', 'To control the rate of yeast fermentation and improve flavor', 'To add yellow color to the bread'], answer: 'To control the rate of yeast fermentation and improve flavor' },
-  { id: 'q6', timestamp: 160, orderIndex: 6, type: 'true_false', title: 'Minor Ingredients', question: 'Water is the only liquid ingredient mentioned that can be used to hydrate the flour.', answer: 'false' },
+  // Checkpoint 2: Mixing and Leavening
+  { id: 'cake_q3', timestamp: 95, orderIndex: 3, type: 'fill_blank', title: 'Mixing & Leavening', question: 'What is the chemical leavening agent often used in cakes that reacts with moisture and heat?', answer: 'Baking Powder' },
+  
+  // Checkpoint 3: Baking Process
+  { id: 'cake_q4', timestamp: 140, orderIndex: 4, type: 'multiple_choice', title: 'Baking Process', question: 'How do you check if a cake is fully baked?', choices: ['By its color only', 'By pressing the top', 'By inserting a toothpick/skewer', 'By the smell'], answer: 'By inserting a toothpick/skewer' },
 
-  // Checkpoint 3: Tools, Equipment, and Measuring (3:50)
-  { id: 'q7', timestamp: 230, orderIndex: 7, type: 'fill_blank', title: 'Tools & Equipment', question: 'What is the specific name for the cabinet-like equipment used to provide a warm, humid environment for dough fermentation?', answer: 'Proofer' },
-  { id: 'q8', timestamp: 230, orderIndex: 8, type: 'multiple_choice', title: 'Tools & Equipment', question: 'When measuring dry ingredients like flour, what does the video demonstrate you should use to level off the top of the cup?', choices: ['Your finger', 'A spoon', 'A spatula or straight-edged knife', 'A measuring tape'], answer: 'A spatula or straight-edged knife' },
-  { id: 'q9', timestamp: 230, orderIndex: 9, type: 'true_false', title: 'Tools & Equipment', question: '"Mise en place" is a French term shown in the video that means having all your tools and ingredients ready before you start.', answer: 'true' },
-
-  // Checkpoint 4: Matching Ingredients (4:30)
+  // Checkpoint 4: Common Garnishes (Matching - Based on 2:35 timestamp)
   { 
-    id: 'q10', 
-    timestamp: 270, 
-    orderIndex: 10,
+    id: 'cake_q5', 
+    timestamp: 155, 
+    orderIndex: 5, 
     type: 'matching', 
-    title: 'Ingredient Roles', 
-    question: 'Match each ingredient to its role.',
+    title: 'Common Garnishes', 
+    question: 'Match each garnish mentioned in the video to its typical description.',
     pairs: [
-      { left: 'Flour',     right: 'Main Structure' },
-      { left: 'Sugar',     right: 'Sweetness & Browning' },
-      { left: 'Yeast',     right: 'Leavening Agent' },
-      { left: 'Salt',      right: 'Controls Fermentation' },
-      { left: 'Shortening', right: 'Tender & Flaky' },
+      { left: 'Fresh Mint Leaves', right: 'Natural green accent' },
+      { left: 'Powdered Sugar', right: 'Dusting on top' },
+      { left: 'Chocolate Piping', right: 'Detailed designs' },
+      { left: 'Sugar Work', right: 'Intricate sweet decor' }
     ]
   },
 ];
+
+const BREAD_MAKING_CHECKPOINTS = CAKE_PATH_CHECKPOINTS;
+
 
 const PIE_MAKING_CHECKPOINTS = [
   // Checkpoint 1: Preparation and Hygiene 01:28
@@ -563,14 +565,13 @@ export default function VideoLessonScreen() {
   // Sync checkpoints by polling YouTube player time
   useEffect(() => {
     let interval;
-    if (playing && !showResult) {
+    if (playing && !showResult && activeCpIdx === null) {
       interval = setInterval(async () => {
         if (!playerRef.current) return;
         try {
           const currentTime = await playerRef.current.getCurrentTime();
           
           if (typeof currentTime === 'number') {
-            // ALWAYS update the progress bar position
             setCurrentPosSec(currentTime);
 
             if (!durationSetRef.current) {
@@ -579,7 +580,6 @@ export default function VideoLessonScreen() {
                 durationSetRef.current = true;
                 setVideoDuration(dur);
                 
-                // If using fallback logic (timestamp is null or 0), recalculate
                 const cps = checkpointsRef.current;
                 const needsRecalc = cps.some(cp => cp.timestamp == null || cp.timestamp === 0);
                 if (needsRecalc) {
@@ -597,17 +597,20 @@ export default function VideoLessonScreen() {
             const cps = checkpointsRef.current;
             for (let i = 0; i < cps.length; i++) {
               const cp = cps[i];
-              // Ensure we don't trigger if the timestamp is 0 unless video has actually started
               if (cp.timestamp === 0 && currentTime < 0.1) continue;
               
+              // Trigger checkpoint if current time has passed the timestamp
               if (!shownRef.current.has(cp.id) && currentTime >= cp.timestamp) {
-                // Buffer to avoid premature triggers during video buffering/startup
-                // Unless the checkpoint is explicitly at 0, wait for at least 0.5s
+                // Buffer to avoid premature triggers during video startup
                 if (cp.timestamp > 0 && currentTime < 0.5) continue;
 
                 shownRef.current.add(cp.id);
                 setPlaying(false);
+                if (playerRef.current) {
+                  try { playerRef.current.pauseVideo(); } catch (e) {}
+                }
                 setActiveCpIdx(i);
+                clearInterval(interval);
                 break;
               }
             }
@@ -615,10 +618,10 @@ export default function VideoLessonScreen() {
         } catch (e) {
           console.log('[SyncInterval] error:', e);
         }
-      }, 800);
+      }, 500); // Faster polling for better precision
     }
     return () => clearInterval(interval);
-  }, [playing, showResult]);
+  }, [playing, showResult, activeCpIdx]);
 
   useEffect(() => { loadActivity(); }, [activityId, courseId]);
 
@@ -715,13 +718,14 @@ export default function VideoLessonScreen() {
     
     setTimeout(() => {
       if (nextCp && Math.abs(nextCp.timestamp - cp.timestamp) < 1.5) {
-        // Pop next question immediately without resuming video
         shownRef.current.add(nextCp.id);
         setActiveCpIdx(nextIdx);
       } else {
-        // Resume video automatically after answer
         setActiveCpIdx(null);
         setPlaying(true);
+        if (playerRef.current) {
+          try { playerRef.current.playVideo(); } catch (e) {}
+        }
       }
     }, 800);
   };
@@ -804,6 +808,7 @@ export default function VideoLessonScreen() {
         user={user}
         onRetry={handleRetry}
         onHome={() => router.replace('/dashboard')}
+        resolvedActivityId={resolvedActivityId}
       />
     );
   }
@@ -815,116 +820,130 @@ export default function VideoLessonScreen() {
     <SafeAreaView style={styles.safe}>
       {/* ── Header ───────────────────────────────────────── */}
       <View style={styles.header}>
-        {(!activeCp && !showResult) ? (
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.headerBtn}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <Ionicons name="chevron-back" size={28} color={colors.brandDark} />
-          </TouchableOpacity>
-        ) : (
-          <View style={styles.headerBtn} />
-        )}
-        <Text style={styles.brand}>MasterBaker</Text>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={styles.headerBtn}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <Ionicons name="arrow-back" size={24} color="#8B5E3C" />
+        </TouchableOpacity>
+        <Text style={styles.brandTitle}>MasterBaker</Text>
         <View style={styles.headerBtn} />
       </View>
 
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={colors.brand} />
+          <ActivityIndicator size="large" color="#8B5E3C" />
           <Text style={styles.loadingText}>Loading lesson…</Text>
         </View>
       ) : (
-        <>
-          {/* ── Video Player ───────────────────────────────── */}
-          {videoId ? (
-            <View style={styles.videoWrapper}>
-              <YoutubePlayer
-                ref={playerRef}
-                height={220}
-                play={playing}
-                videoId={videoId}
-                onChangeState={(state) => {
-                  if (state === 'playing') setPlaying(true);
-                  if (state === 'paused')  setPlaying(false);
-                  if (state === 'ended')   finishLessonRef.current?.();
-                }}
-                onError={(e) => console.log('[YoutubePlayer] error:', e)}
-              />
+        <View style={{ flex: 1 }}>
+          {/* ── Video Player Area ─────────────────────────── */}
+          <View style={styles.videoArea}>
+            <View style={styles.videoContainer}>
+              {videoId ? (
+                <>
+                  <View 
+                    style={styles.videoWrapper} 
+                    pointerEvents={playing ? "none" : "auto"}
+                  >
+                    <YoutubePlayer
+                      ref={playerRef}
+                      height={210}
+                      play={playing}
+                      videoId={videoId}
+                      initialPlayerParams={{
+                        controls: true, // Use default YouTube controls
+                        modestbranding: true,
+                        rel: false,
+                        iv_load_policy: 3,
+                      }}
+                      onChangeState={(state) => {
+                        if (state === 'playing') setPlaying(true);
+                        if (state === 'paused') setPlaying(false);
+                        if (state === 'ended') finishLessonRef.current?.();
+                      }}
+                      onError={(e) => console.log('[YoutubePlayer] error:', e)}
+                    />
+                  </View>
+                  
+                  {/* 
+                    TOUCH BLOCKER 
+                    When playing, this transparent overlay covers the video.
+                    This makes the video "untouchable" (no seeking/pausing) once it starts.
+                    When a checkpoint is hit or video is paused, this disappears so the 
+                    user can interact with the play button again.
+                  */}
+                  {playing && !activeCp && (
+                    <View style={styles.touchBlocker} pointerEvents="auto" />
+                  )}
+                </>
+              ) : (
+                <View style={styles.videoPlaceholder}>
+                  <Ionicons name="videocam-off-outline" size={44} color="#8B5E3C" />
+                  <Text style={styles.placeholderText}>No video available</Text>
+                </View>
+              )}
             </View>
-          ) : (
-            <View style={styles.videoPlaceholder}>
-              <Ionicons name="videocam-off-outline" size={44} color="#666" />
-              <Text style={styles.placeholderText}>No video available</Text>
-            </View>
-          )}
 
-          {/* ── Scrollable content below video ───────────── */}
-          <ScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
-
-            {/* Title */}
-            <Text style={styles.lessonTitle} numberOfLines={2}>{title}</Text>
-
-            {/* Video time progress bar */}
-            {videoDuration > 0 && (
-              <View style={styles.videoTimeRow}>
-                <View style={styles.videoTimeTrack}>
-                  <View
+            {/* Title & Time Progress */}
+            <View style={styles.videoMeta}>
+              <Text style={styles.lessonTitleText}>{title}</Text>
+              
+              <View style={styles.timeProgressBarContainer}>
+                <View style={styles.timeProgressTrack}>
+                  <View 
                     style={[
-                      styles.videoTimeFill,
-                      { width: `${Math.min((currentPosSec / videoDuration) * 100, 100)}%` },
-                    ]}
+                      styles.timeProgressFill, 
+                      { width: `${Math.min((currentPosSec / (videoDuration || 1)) * 100, 100)}%` }
+                    ]} 
                   />
                 </View>
-                <Text style={styles.videoTimeLabel}>
-                  {formatTime(currentPosSec)} −{formatTime(videoDuration)}
+                <Text style={styles.timeLabel}>
+                  {formatTime(currentPosSec)} -{formatTime(videoDuration)}
                 </Text>
               </View>
-            )}
+            </View>
+          </View>
 
+          {/* ── Scrollable Content Area ──────────────────── */}
+          <ScrollView 
+            style={styles.scrollArea} 
+            contentContainerStyle={styles.scrollContentInner}
+            showsVerticalScrollIndicator={false}
+          >
             {activeCp ? (
-              /* ── Inline checkpoint card ──────────────────── */
-              <View style={styles.cpCard}>
-                <View style={styles.cpHeaderRow}>
-                  <Text style={styles.cpCardTitle}>{activeCp.title}</Text>
-                  <Text style={styles.cpCountLabel}>Question {activeCpIdx + 1} / {checkpoints.length}</Text>
+              <View style={styles.checkpointSection}>
+                <View style={styles.checkpointCard}>
+                  <Text style={styles.checkpointHeader}>Checkpoint #{activeCp.orderIndex || activeCpIdx + 1}</Text>
+                  <Text style={styles.checkpointQuestion}>{activeCp.question}</Text>
                 </View>
-                <Text style={styles.cpCardQuestion}>{activeCp.question}</Text>
-                {renderQuestion(activeCp)}
+                
+                <View style={styles.answerSection}>
+                   {renderQuestion(activeCp)}
+                </View>
               </View>
             ) : (
-              /* ── Checkpoint dots (waiting state) ─────────── */
-              checkpoints.length > 0 && (
-                <View style={styles.dotsRow}>
-                  {checkpoints.map((cp, i) => (
-                    <View
-                      key={cp.id}
-                      style={[
-                        styles.dot,
-                        answeredIds.includes(cp.id) && styles.dotDone,
-                        i === activeCpIdx           && styles.dotActive,
-                      ]}
-                    />
-                  ))}
-                </View>
-              )
-            )}
-
-            {/* ── Checkpoint progress bar ───────────────────── */}
-            {checkpoints.length > 0 && (
-              <>
-                <View style={styles.progressTrack}>
-                  <View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
-                </View>
-                <Text style={styles.progressLabel}>
-                  {answeredIds.length} / {checkpoints.length} checkpoints
+              <View style={styles.waitingArea}>
+                <Ionicons 
+                  name={playing ? "play-circle-outline" : "pause-circle-outline"} 
+                  size={40} 
+                  color="#E9D7C3" 
+                />
+                <Text style={styles.waitingText}>
+                  {playing ? "Video is playing... Watch carefully!" : "Click play to start the lesson"}
                 </Text>
-              </>
+              </View>
             )}
-
           </ScrollView>
-        </>
+
+          {/* ── Bottom Overall Progress ─────────────────── */}
+          <View style={styles.bottomProgressArea}>
+            <View style={styles.overallProgressTrack}>
+              <View style={[styles.overallProgressFill, { width: `${progress * 100}%` }]} />
+            </View>
+          </View>
+        </View>
       )}
     </SafeAreaView>
   );
@@ -932,193 +951,214 @@ export default function VideoLessonScreen() {
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
+  safe: { flex: 1, backgroundColor: '#FDF7F0' },
 
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: spacing.md, paddingVertical: 10,
-    borderBottomWidth: 1, borderBottomColor: colors.border,
+    paddingHorizontal: 16, paddingVertical: 12,
   },
-  headerBtn: { width: 36, alignItems: 'center' },
-  brand: { fontSize: 20, fontWeight: '900', color: colors.brand, letterSpacing: 1, textShadowColor: colors.brandDark, textShadowOffset: { width: 2, height: 2 }, textShadowRadius: 0 },
+  headerBtn: { width: 40, alignItems: 'center' },
+  brandTitle: { 
+    fontSize: 22, 
+    fontWeight: '800', 
+    color: '#8B5E3C', 
+    fontFamily: 'serif', 
+    fontStyle: 'italic' 
+  },
 
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 },
-  loadingText: { fontSize: 14, color: colors.textMuted, fontWeight: '600' },
+  loadingText: { fontSize: 14, color: '#8B5E3C', fontWeight: '600' },
 
-  content:      { flex: 1 },
-  contentInner: { paddingBottom: 32 },
-
-  lessonTitle: {
-    fontSize: 15, fontWeight: '700', color: colors.text,
-    paddingHorizontal: spacing.md, paddingTop: 12, paddingBottom: 4,
+  // Video Area
+  videoArea: { paddingHorizontal: 20, paddingTop: 10 },
+  videoContainer: {
+    width: '100%',
+    height: 210,
+    backgroundColor: '#000',
+    borderRadius: 20,
+    overflow: 'hidden',
+    position: 'relative',
   },
-
-  videoTimeRow: {
-    paddingHorizontal: spacing.md, paddingBottom: 12, gap: 4,
+  videoWrapper: { width: '100%', height: '100%' },
+  touchBlocker: {
+    position: 'absolute',
+    top: 0, left: 0, right: 0, bottom: 0,
+    backgroundColor: 'transparent',
+    zIndex: 20,
   },
-  videoTimeTrack: {
-    height: 6, backgroundColor: colors.border, borderRadius: 3, overflow: 'hidden',
-  },
-  videoTimeFill: { height: '100%', backgroundColor: colors.brand, borderRadius: 3 },
-  videoTimeLabel: {
-    fontSize: 11, color: colors.textMuted, fontWeight: '600', textAlign: 'center', marginTop: 3,
-  },
-
-  video: { width: '100%', height: 220 },
-  videoWrapper: { width: '100%', backgroundColor: '#000' },
   videoPlaceholder: {
-    width: '100%', height: 220, backgroundColor: '#111',
-    justifyContent: 'center', alignItems: 'center', gap: 10,
+    flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F5EDE0', gap: 8,
   },
-  placeholderText: { color: '#888', fontSize: 14 },
+  placeholderText: { color: '#8B5E3C', fontSize: 14, fontWeight: '600' },
 
-  // ── Inline checkpoint card ─────────────────────────────
-  cpCard: {
-    marginHorizontal: spacing.md, marginTop: 4, marginBottom: 16,
-    backgroundColor: colors.white, borderRadius: radius.lg,
-    borderWidth: 1.5, borderColor: colors.border,
-    padding: spacing.md, gap: 10,
+  videoMeta: { alignItems: 'center', marginTop: 12 },
+  lessonTitleText: { 
+    fontSize: 18, 
+    fontWeight: '800', 
+    color: '#8B5E3C', 
+    textAlign: 'center',
+    marginBottom: 8,
   },
-  cpHeaderRow: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: 8, marginBottom: 4,
+  
+  timeProgressBarContainer: { width: '100%', alignItems: 'center', gap: 6 },
+  timeProgressTrack: { 
+    width: '100%', 
+    height: 8, 
+    backgroundColor: '#FFF', 
+    borderRadius: 4, 
+    borderWidth: 1, 
+    borderColor: '#E9D7C3',
+    overflow: 'hidden',
   },
-  cpCardTitle:    { fontSize: 13, fontWeight: '800', color: colors.brandDark, flex: 1 },
-  cpCountLabel:   { fontSize: 11, fontWeight: '700', color: colors.textMuted, backgroundColor: colors.brandLight, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4 },
-  cpCardQuestion: { fontSize: 15, fontWeight: '600', color: colors.text, lineHeight: 22, textAlign: 'center' },
+  timeProgressFill: { height: '100%', backgroundColor: '#8B5E3C' },
+  timeLabel: { fontSize: 12, color: '#8B5E3C', fontWeight: '600' },
 
-  dotsRow: { flexDirection: 'row', justifyContent: 'center', gap: 8, paddingVertical: 16 },
-  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.border },
-  dotDone:   { backgroundColor: colors.success },
-  dotActive: { backgroundColor: colors.brand, transform: [{ scale: 1.4 }] },
+  // Scroll Area
+  scrollArea: { flex: 1, marginTop: 20 },
+  scrollContentInner: { paddingHorizontal: 20, paddingBottom: 40 },
 
-  progressTrack: {
-    height: 5, backgroundColor: colors.border,
-    marginHorizontal: spacing.md, borderRadius: 3, overflow: 'hidden',
+  checkpointSection: { gap: 20 },
+  checkpointCard: {
+    backgroundColor: '#FFF',
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#E9D7C3',
+    padding: 16,
+    alignItems: 'center',
+    shadowColor: '#8B5E3C',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
-  progressFill: { height: '100%', backgroundColor: colors.brand, borderRadius: 3 },
-  progressLabel: {
-    textAlign: 'center', marginTop: 6,
-    fontSize: 11, color: colors.textMuted, fontWeight: '600',
+  checkpointHeader: { fontSize: 15, fontWeight: '800', color: '#8B5E3C', marginBottom: 8 },
+  checkpointQuestion: { 
+    fontSize: 17, 
+    fontWeight: '600', 
+    color: '#8B5E3C', 
+    textAlign: 'center', 
+    lineHeight: 24 
   },
 
-  // ── Questions ─────────────────────────────────────────
-  questionText: { fontSize: 15, fontWeight: '600', color: colors.text, lineHeight: 22 },
+  answerSection: { width: '100%' },
 
+  waitingArea: { alignItems: 'center', paddingVertical: 40, gap: 12 },
+  waitingText: { fontSize: 14, color: '#D2B48C', fontWeight: '600', textAlign: 'center' },
+
+  // Bottom Progress
+  bottomProgressArea: { 
+    paddingHorizontal: 40, 
+    paddingVertical: 20, 
+    borderTopWidth: 1, 
+    borderTopColor: '#E9D7C3',
+    backgroundColor: '#FDF7F0',
+  },
+  overallProgressTrack: {
+    height: 10,
+    backgroundColor: '#FFF',
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: '#E9D7C3',
+    overflow: 'hidden',
+  },
+  overallProgressFill: { height: '100%', backgroundColor: '#8B5E3C' },
+
+  // Question Component Styles
+  questionText: { fontSize: 15, fontWeight: '600', color: '#8B5E3C', lineHeight: 22 },
   choiceGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   choiceBtn: {
     width: '47%', paddingVertical: 16, borderRadius: radius.lg,
-    borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.inputBg, alignItems: 'center',
+    borderWidth: 1.5, borderColor: '#E9D7C3', backgroundColor: '#FFF', alignItems: 'center',
   },
-  choiceSelected: { backgroundColor: colors.brandLight, borderColor: colors.brand },
+  choiceSelected: { backgroundColor: '#F5EDE0', borderColor: '#8B5E3C' },
   choiceCorrect:  { backgroundColor: '#E8F8F0', borderColor: colors.success },
   choiceWrong:    { backgroundColor: '#FEF2F2', borderColor: colors.error },
-  choiceText: { fontSize: 13, fontWeight: '600', color: colors.brandDark, textAlign: 'center' },
+  choiceText: { fontSize: 13, fontWeight: '700', color: '#8B5E3C', textAlign: 'center' },
 
   tfRow: { flexDirection: 'row', gap: 12 },
   tfBtn: {
     flex: 1, paddingVertical: 18, borderRadius: radius.lg,
-    borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.inputBg, alignItems: 'center',
+    borderWidth: 1.5, borderColor: '#E9D7C3', backgroundColor: '#FFF', alignItems: 'center',
   },
-  tfText: { fontSize: 17, fontWeight: '700', color: colors.brandDark },
+  tfText: { fontSize: 17, fontWeight: '700', color: '#8B5E3C' },
 
   fillInput: {
-    borderWidth: 1.5, borderColor: colors.border, borderRadius: radius.md,
-    paddingHorizontal: 14, paddingVertical: 14, fontSize: 15,
-    color: colors.text, backgroundColor: colors.inputBg, marginBottom: 10,
+    borderWidth: 1.5, borderColor: '#E9D7C3', borderRadius: radius.md,
+    paddingHorizontal: 16, paddingVertical: 18, fontSize: 18,
+    color: '#8B5E3C', backgroundColor: '#FFF', marginBottom: 10,
+    textAlign: 'center',
+    fontWeight: '700',
+    borderBottomWidth: 3,
+    borderBottomColor: '#8B5E3C',
   },
   feedbackText: { textAlign: 'center', fontWeight: '700', fontSize: 13, marginBottom: 8 },
-  submitBtn: { backgroundColor: colors.brand, borderRadius: radius.full, paddingVertical: 14, alignItems: 'center' },
-  submitText: { color: colors.white, fontWeight: '700', fontSize: 15 },
+  submitBtn: { backgroundColor: '#8B5E3C', borderRadius: radius.full, paddingVertical: 14, alignItems: 'center' },
+  submitText: { color: '#FFF', fontWeight: '800', fontSize: 15 },
 
-  matchWrapper: { marginTop: 10, width: '100%' },
-  matchContainer: { flexDirection: 'row', gap: 12, marginTop: 16 },
-  matchCol: { flex: 1, gap: 12 },
-  matchItem: {
-    backgroundColor: '#FFF8F0', borderWidth: 1.5, borderColor: '#E9D7C3',
-    borderRadius: radius.xl, padding: 12, minHeight: 70, justifyContent: 'center',
-    shadowColor: colors.brandDark, shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1, shadowRadius: 4, elevation: 2,
-  },
-  matchSelected: { borderColor: colors.brand, backgroundColor: colors.brandLight, borderWidth: 2 },
-  matchMatched:  { borderColor: colors.success, backgroundColor: '#E8F8F0', opacity: 0.8 },
-  matchText: { 
-    fontSize: 13, 
-    fontWeight: '700', 
-    color: '#8B5E3C', 
-    lineHeight: 18, 
-    textAlign: 'center' 
-  },
-  matchingHeading: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#8B5E3C',
-    textAlign: 'center',
-    marginBottom: 8,
-  },
-
-  // ── Result ────────────────────────────────────────────
-  resultWrapper: { flex: 1, justifyContent: 'center', paddingHorizontal: spacing.md },
+  // Result Section (Restored/Updated)
+  resultWrapper: { flex: 1, justifyContent: 'center', paddingHorizontal: 20 },
   resultCard: {
-    backgroundColor: colors.white, borderRadius: radius.xl,
-    borderWidth: 1.5, borderColor: colors.border,
-    padding: spacing.lg, alignItems: 'center',
-    shadowColor: colors.brandDark, shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08, shadowRadius: 10, elevation: 4,
+    backgroundColor: '#FFF', borderRadius: 20,
+    borderWidth: 1.5, borderColor: '#E9D7C3',
+    padding: 30, alignItems: 'center',
+    shadowColor: '#8B5E3C', shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15, shadowRadius: 10, elevation: 5,
   },
-  resultTitle:  { fontSize: 22, fontWeight: '800', color: colors.text, marginBottom: 24 },
+  resultTitle:  { fontSize: 24, fontWeight: '900', color: '#8B5E3C', marginBottom: 20 },
   resultCircle: {
-    width: 130, height: 130, borderRadius: 65, backgroundColor: colors.brandDark,
+    width: 120, height: 120, borderRadius: 60, backgroundColor: '#8B5E3C',
     justifyContent: 'center', alignItems: 'center', marginBottom: 24,
   },
-  resultScore: { fontSize: 38, fontWeight: '900', color: colors.white },
+  resultScore: { fontSize: 36, fontWeight: '900', color: '#FFF' },
   achievementBadge: {
     width: '100%', flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#F5EDE0', borderRadius: radius.lg,
+    backgroundColor: '#F5EDE0', borderRadius: 12,
     padding: 12, gap: 12, marginBottom: 16,
-    borderWidth: 1, borderColor: 'rgba(139,94,60,0.15)',
+    borderWidth: 1, borderColor: '#E9D7C3',
   },
   achIconWrap: {
-    width: 40, height: 40, borderRadius: 20,
-    backgroundColor: '#8B5E3C',
+    width: 48, height: 48, borderRadius: 8,
+    backgroundColor: '#FFF',
     justifyContent: 'center', alignItems: 'center',
   },
   achInfo:  { flex: 1 },
-  achTitle: { fontSize: 14, fontWeight: '800', color: colors.text, marginBottom: 2 },
-  achDesc:  { fontSize: 12, color: colors.textMuted, lineHeight: 16 },
+  achTitle: { fontSize: 14, fontWeight: '800', color: '#8B5E3C', marginBottom: 2 },
+  achDesc:  { fontSize: 12, color: '#A67C52', lineHeight: 16 },
   pointsBox: {
-    width: '100%', backgroundColor: '#EDE8E2', borderRadius: radius.lg,
-    paddingVertical: 22, alignItems: 'center', marginBottom: 20,
+    width: '100%', backgroundColor: '#FDF7F0', borderRadius: 12,
+    paddingVertical: 15, alignItems: 'center', marginBottom: 20,
+    borderWidth: 1, borderColor: '#E9D7C3',
   },
-  pointsText: { fontSize: 16, fontWeight: '700', color: colors.brand },
+  pointsText: { fontSize: 16, fontWeight: '800', color: '#8B5E3C' },
   retryBtn: {
-    width: '100%', backgroundColor: colors.brandLight, borderRadius: radius.lg,
+    width: '100%', backgroundColor: '#F5EDE0', borderRadius: 25,
     paddingVertical: 14, alignItems: 'center', marginBottom: 10,
-    borderWidth: 1.5, borderColor: colors.border,
+    borderWidth: 1.5, borderColor: '#E9D7C3',
   },
-  retryText: { color: colors.brandDark, fontWeight: '700', fontSize: 15 },
+  retryText: { color: '#8B5E3C', fontWeight: '800', fontSize: 15 },
   homeBtn: {
-    width: '100%', backgroundColor: colors.brandDark, borderRadius: radius.lg,
+    width: '100%', backgroundColor: '#8B5E3C', borderRadius: 25,
     paddingVertical: 14, alignItems: 'center',
   },
-  homeText: { color: colors.white, fontWeight: '800', fontSize: 15 },
+  homeText: { color: '#FFF', fontWeight: '800', fontSize: 15 },
   resultBar: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: spacing.md, paddingVertical: 12,
-    borderTopWidth: 1, borderTopColor: colors.border,
+    paddingHorizontal: 20, paddingVertical: 15,
+    borderTopWidth: 1, borderTopColor: '#E9D7C3',
   },
   coinBadge: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: colors.brandLight, borderRadius: radius.full,
+    backgroundColor: '#FFF', borderRadius: 20,
     paddingHorizontal: 12, paddingVertical: 6, gap: 4,
-    borderWidth: 1, borderColor: colors.border,
+    borderWidth: 1, borderColor: '#E9D7C3',
   },
   coinImg:  { width: 18, height: 18 },
-  coinText: { fontSize: 14, fontWeight: '700', color: colors.brandDark },
+  coinText: { fontSize: 14, fontWeight: '700', color: '#8B5E3C' },
   avatarCircle: {
-    width: 36, height: 36, borderRadius: 18, backgroundColor: colors.brandLight,
+    width: 36, height: 36, borderRadius: 18, backgroundColor: '#FFF',
     justifyContent: 'center', alignItems: 'center', overflow: 'hidden',
-    borderWidth: 1, borderColor: colors.border,
+    borderWidth: 1, borderColor: '#E9D7C3',
   },
   avatarImg: { width: '80%', height: '80%' },
 });
+
