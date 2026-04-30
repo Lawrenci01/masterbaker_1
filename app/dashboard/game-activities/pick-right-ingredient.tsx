@@ -31,19 +31,37 @@ const IMG = {
   vanilla:   require('../../../assets/images/spot-difference/vanilla-original.png'),
   chocolate: require('../../../assets/images/spot-difference/chocolate-original.png'),
   blueberry: require('../../../assets/images/spot-difference/blueberry-original.png'),
+  bukoPie:   require('../../../assets/images/ingredients/game/buko diff.png'),
+  applePie:  require('../../../assets/images/ingredients/game/apple_pie_assemble.png'),
+  pieThumb:  require('../../../assets/images/courses/pie.png'),
+  pumpkinPie: require('../../../assets/images/ingredients/game/pie/pumkin.png'),
   // Ingredients
   flour:     require('../../../assets/images/ingredients/game/flour.png'),
-  sugar:     require('../../../assets/images/ingredients/sugar.png'),
-  butter:    require('../../../assets/images/ingredients/game/butter.png'),
-  eggs:      require('../../../assets/images/ingredients/game/egg.png'),
+  sugar:     require('../../../assets/images/ingredients/game/pie/sugar.png'),
+  butter:    require('../../../assets/images/ingredients/game/pie/butter.png'),
+  eggs:      require('../../../assets/images/ingredients/game/pie/egg.png'),
   milk:      require('../../../assets/images/ingredients/game/custard.png'),
+  strawberries: require('../../../assets/images/ingredients/game/cherry.png'),
+  vanilla_ext:  require('../../../assets/images/ingredients/game/pie/vanilla.png'),
+  whipped_cream: require('../../../assets/images/ingredients/game/pie/cream.png'),
   cocoa:     require('../../../assets/images/ingredients/game/chocoganache.png'),
   chocBar:   require('../../../assets/images/ingredients/game/chocolate.png'),
-  cinnamon:  require('../../../assets/images/ingredients/game/cinnamon.png'),
-  lemon:     require('../../../assets/images/ingredients/game/lemon.png'),
-  cherryApple: require('../../../assets/images/ingredients/game/cherry.png'),
+  cinnamon:  require('../../../assets/images/ingredients/game/pie/cinnamon.png'),
+  lemon:     require('../../../assets/images/ingredients/game/pie/lemon.png'),
+  cherryApple: require('../../../assets/images/ingredients/game/pie/apple.png'),
   blueberry_ing: require('../../../assets/images/ingredients/game/blueberry.png'),
-  pieCrust:  require('../../../assets/images/ingredients/pie-crust.png'),
+  pieCrust:  require('../../../assets/images/ingredients/game/pie/CRUST.png'),
+  // New Apple/Pumpkin/Buko Pie Ingredients
+  nutmeg:    require('../../../assets/images/ingredients/game/pie/nutmeg.png'),
+  cornstarch: require('../../../assets/images/ingredients/game/pie/cornstarch.png'),
+  eggwash:   require('../../../assets/images/ingredients/game/pie/egg wash.png'),
+  pumpkin:   require('../../../assets/images/ingredients/game/pie/pumkin.png'),
+  evapMilk:  require('../../../assets/images/ingredients/game/pie/evapt.png'),
+  ginger:    require('../../../assets/images/ingredients/game/pie/ginger.png'),
+  salt:      require('../../../assets/images/ingredients/game/pie/salt.png'),
+  coconut:   require('../../../assets/images/ingredients/game/pie/coconut.png'),
+  cocoMilk:  require('../../../assets/images/ingredients/game/pie/coconut milk.png'),
+  condense:  require('../../../assets/images/ingredients/game/pie/condense milk.png'),
   // Wrong answers
   avocado:   require('../../../assets/images/ingredients/avocado.png'),
   spices:    require('../../../assets/images/ingredients/spices.png'),
@@ -52,10 +70,16 @@ const IMG = {
 
 const GAME_BASE_ID = 'pick_right_ingredient';
 
-const LEVELS = [
-  { id: 'strawberry', label: 'PUMPKIN PIE', difficulty: 'Easy',   diffColor: '#4CAF82', thumb: IMG.vanilla },
-  { id: 'chocolate',  label: 'BUKO PIE',    difficulty: 'Medium', diffColor: '#F59E0B', thumb: IMG.chocolate },
-  { id: 'blueberry',  label: 'APPLE PIE',   difficulty: 'Hard',   diffColor: '#E05252', thumb: IMG.blueberry },
+const CAKE_LEVELS = [
+  { id: 'strawberry', label: 'VANILLA STRAWBERRY CAKE', difficulty: 'Easy',   diffColor: '#4CAF82', thumb: IMG.vanilla },
+  { id: 'chocolate',  label: 'CHOCOLATE CAKE',          difficulty: 'Medium', diffColor: '#F59E0B', thumb: IMG.chocolate },
+  { id: 'blueberry',  label: 'BLUEBERRY CAKE',          difficulty: 'Hard',   diffColor: '#E05252', thumb: IMG.blueberry },
+];
+
+const PIE_LEVELS = [
+  { id: 'strawberry', label: 'PUMPKIN PIE', difficulty: 'Easy',   diffColor: '#4CAF82', thumb: IMG.pumpkinPie },
+  { id: 'chocolate',  label: 'BUKO PIE',    difficulty: 'Medium', diffColor: '#F59E0B', thumb: IMG.bukoPie },
+  { id: 'blueberry',  label: 'APPLE PIE',   difficulty: 'Hard',   diffColor: '#E05252', thumb: IMG.applePie },
 ];
 
 const INGREDIENTS = [
@@ -64,55 +88,103 @@ const INGREDIENTS = [
   { key: 'butter',     label: 'Butter',          img: IMG.butter },
   { key: 'eggs',       label: 'Eggs',            img: IMG.eggs },
   { key: 'milk',       label: 'Milk/Cream',      img: IMG.milk },
+  { key: 'strawberries', label: 'Strawberries',  img: IMG.strawberries },
+  { key: 'vanilla_ext',  label: 'Vanilla Extract', img: IMG.vanilla_ext },
+  { key: 'whipped_cream', label: 'Whipped Cream', img: IMG.whipped_cream },
   { key: 'cinnamon',   label: 'Cinnamon',        img: IMG.cinnamon },
-  { key: 'pieCrust',   label: 'Pie Crust',       img: IMG.pieCrust },
-  { key: 'lemon',      label: 'Lemon Juice',     img: IMG.lemon },
-  { key: 'cherryApple',label: 'Apples',          img: IMG.cherryApple },
+  { key: 'pieCrust',   label: 'Crust',           img: IMG.pieCrust },
+  { key: 'lemon',      label: 'Lemon',           img: IMG.lemon },
+  { key: 'cherryApple',label: 'Apple Slices',    img: IMG.cherryApple },
   { key: 'cocoa',      label: 'Cocoa',           img: IMG.cocoa },
   { key: 'chocBar',    label: 'Chocolate',       img: IMG.chocBar },
   { key: 'blueberry',  label: 'Blueberry',       img: IMG.blueberry_ing },
+  { key: 'baking_powder', label: 'Baking Powder', img: IMG.cornstarch },
+  { key: 'blue_sauce',  label: 'Blueberry Sauce', img: require('../../../assets/images/ingredients/game/blueberry sauce.png') },
+  { key: 'food_coloring', label: 'Food Coloring', img: require('../../../assets/images/ingredients/game/blueberry sauce.png') },
+  { key: 'white_chocolate', label: 'White Chocolate', img: require('../../../assets/images/ingredients/game/custard.png') },
+  { key: 'nutmeg',     label: 'Nutmeg',          img: IMG.nutmeg },
+  { key: 'cornstarch', label: 'Cornstarch',      img: IMG.cornstarch },
+  { key: 'eggwash',    label: 'Egg Wash',        img: IMG.eggwash },
+  { key: 'pumpkin',    label: 'Pumpkin',         img: IMG.pumpkin },
+  { key: 'evapMilk',   label: 'Evaporated Milk', img: IMG.evapMilk },
+  { key: 'ginger',     label: 'Ginger',          img: IMG.ginger },
+  { key: 'salt',       label: 'Salt',            img: IMG.salt },
+  { key: 'coconut',    label: 'Coconut',         img: IMG.coconut },
+  { key: 'cocoMilk',   label: 'Coconut Milk',    img: IMG.cocoMilk },
+  { key: 'condense',   label: 'Condensed Milk',  img: IMG.condense },
   { key: 'avocado',    label: 'Avocado',         img: IMG.avocado },
   { key: 'spices',     label: 'Spices',          img: IMG.spices },
   { key: 'water',      label: 'Water',           img: IMG.water },
 ];
 
-const LEVEL_DATA = {
+const CAKE_LEVEL_DATA = {
+  strawberry: {
+    id: 'strawberry',
+    title: 'VANILLA STRAWBERRY CAKE',
+    thumb: IMG.vanilla,
+    correct: ['flour', 'sugar', 'butter', 'eggs', 'milk', 'strawberries', 'whipped_cream', 'vanilla_ext'],
+    pool: ['flour', 'sugar', 'butter', 'eggs', 'milk', 'strawberries', 'whipped_cream', 'vanilla_ext', 'cocoa', 'cinnamon', 'lemon', 'avocado'],
+    next: 'chocolate',
+    achievement: { id: 'cake_novice', title: 'Cake Novice', desc: 'Perfect score on Vanilla Strawberry Cake' },
+  },
+  chocolate: {
+    id: 'chocolate',
+    title: 'CHOCOLATE CAKE',
+    thumb: IMG.chocolate,
+    correct: ['flour', 'eggs', 'sugar', 'butter', 'milk', 'cocoa', 'baking_powder', 'strawberries', 'whipped_cream'],
+    pool: ['flour', 'eggs', 'sugar', 'butter', 'milk', 'cocoa', 'baking_powder', 'strawberries', 'whipped_cream', 'chocBar', 'vanilla_ext', 'salt', 'lemon', 'cinnamon'],
+    next: 'blueberry',
+    achievement: { id: 'choc_lover', title: 'Choco Lover', desc: 'Perfect score on Chocolate Cake' },
+  },
+  blueberry: {
+    id: 'blueberry',
+    title: 'BLUEBERRY CAKE',
+    thumb: IMG.blueberry,
+    correct: ['flour', 'eggs', 'sugar', 'butter', 'milk', 'baking_powder', 'vanilla_ext', 'blueberry', 'whipped_cream', 'food_coloring', 'white_chocolate'],
+    pool: ['flour', 'eggs', 'sugar', 'butter', 'milk', 'baking_powder', 'vanilla_ext', 'blueberry', 'whipped_cream', 'food_coloring', 'white_chocolate', 'cocoa', 'lemon', 'nutmeg', 'cinnamon'],
+    next: null,
+    achievement: { id: 'berry_master', title: 'Berry Master', desc: 'Perfect score on Blueberry Cake' },
+  },
+};
+
+const PIE_LEVEL_DATA = {
   strawberry: {
     id: 'strawberry',
     title: 'PUMPKIN PIE',
-    thumb: IMG.vanilla,
-    correct: ['flour', 'sugar', 'eggs', 'milk', 'cinnamon', 'pieCrust'],
-    pool: ['flour', 'sugar', 'eggs', 'milk', 'cinnamon', 'pieCrust', 'avocado', 'spices', 'water'],
+    thumb: IMG.pumpkinPie,
+    correct: ['pumpkin', 'evapMilk', 'sugar', 'eggs', 'cinnamon', 'ginger', 'nutmeg', 'salt', 'pieCrust'],
+    pool: ['pumpkin', 'evapMilk', 'sugar', 'eggs', 'cinnamon', 'ginger', 'nutmeg', 'salt', 'pieCrust', 'avocado', 'water'],
     next: 'chocolate',
     achievement: { id: 'ingredient_master', title: 'Ingredient Master', desc: 'Finish a round with 100% accuracy' },
   },
   chocolate: {
     id: 'chocolate',
     title: 'BUKO PIE',
-    thumb: IMG.chocolate,
-    correct: ['milk', 'sugar', 'butter', 'eggs', 'flour', 'pieCrust', 'cocoa'],
-    pool: ['milk', 'sugar', 'butter', 'eggs', 'flour', 'pieCrust', 'cocoa', 'cinnamon', 'avocado', 'blueberry', 'chocBar'],
+    thumb: IMG.bukoPie,
+    correct: ['coconut', 'cocoMilk', 'condense', 'sugar', 'cornstarch', 'butter', 'eggs', 'pieCrust'],
+    pool: ['coconut', 'cocoMilk', 'condense', 'sugar', 'cornstarch', 'butter', 'eggs', 'pieCrust', 'cinnamon', 'avocado', 'blueberry'],
     next: 'blueberry',
     achievement: { id: 'flavor_expert', title: 'Flavor Expert', desc: 'Perfect score on Buko Pie' },
   },
   blueberry: {
     id: 'blueberry',
     title: 'APPLE PIE',
-    thumb: IMG.blueberry,
-    correct: ['cherryApple', 'sugar', 'cinnamon', 'butter', 'lemon', 'flour', 'pieCrust'],
-    pool: ['cherryApple', 'sugar', 'cinnamon', 'butter', 'lemon', 'flour', 'pieCrust', 'eggs', 'avocado', 'blueberry', 'water'],
+    thumb: IMG.applePie,
+    correct: ['pieCrust', 'cherryApple', 'sugar', 'cinnamon', 'nutmeg', 'lemon', 'cornstarch', 'butter', 'eggwash'],
+    pool: ['pieCrust', 'cherryApple', 'sugar', 'cinnamon', 'nutmeg', 'lemon', 'cornstarch', 'butter', 'eggwash', 'avocado', 'water'],
     next: null,
     achievement: { id: 'master_baker', title: 'Master Baker', desc: 'Perfect score on the hardest level' },
   },
 };
 
 // ── Level Select ──────────────────────────────────────────────────────────────
-function LevelSelect({ onSelectLevel, onTimeAttack, unlockedLevels }) {
+function LevelSelect({ onSelectLevel, onTimeAttack, unlockedLevels, path }) {
+  const levels = path === 'pie' ? PIE_LEVELS : CAKE_LEVELS;
   return (
     <ScrollView contentContainerStyle={styles.levelContainer} showsVerticalScrollIndicator={false}>
       <Text style={styles.sectionTitle}>Pick the Right Ingredient</Text>
       <Text style={styles.levelsLabel}>LEVELS</Text>
-      {LEVELS.map((l) => {
+      {levels.map((l) => {
         const isUnlocked = l.id === 'strawberry' || unlockedLevels.includes(l.id);
         return (
           <TouchableOpacity
@@ -155,7 +227,8 @@ function LevelSelect({ onSelectLevel, onTimeAttack, unlockedLevels }) {
 }
 
 // ── Game Result ───────────────────────────────────────────────────────────────
-function GameResult({ score, total, isPerfect, levelData, pointsEarned, timedOut, onNext, onRetry, onHome }) {
+function GameResult({ score, total, isPerfect, levelData, pointsEarned, timedOut, onNext, onRetry, onHome, path }) {
+  const levels = path === 'pie' ? PIE_LEVELS : CAKE_LEVELS;
   return (
     <View style={styles.resultContainer}>
       <View style={styles.resultCard}>
@@ -187,8 +260,8 @@ function GameResult({ score, total, isPerfect, levelData, pointsEarned, timedOut
         <View style={styles.resultActions}>
           {isPerfect ? (
             <>
-              {levelData.next && (
-                <TouchableOpacity style={[styles.actionBtn, styles.btnNext]} onPress={() => onNext(levelData.next)}>
+              {levels.findIndex((l) => l.id === levelData.id) < levels.length - 1 && (
+                <TouchableOpacity style={[styles.actionBtn, styles.btnNext]} onPress={() => onNext('next')}>
                   <Text style={styles.actionBtnText}>Next Level</Text>
                 </TouchableOpacity>
               )}
@@ -213,8 +286,8 @@ function GameResult({ score, total, isPerfect, levelData, pointsEarned, timedOut
 }
 
 // ── GamePlay ──────────────────────────────────────────────────────────────────
-function GamePlay({ levelId, onBack, onComplete, isTimeAttack }) {
-  const data = LEVEL_DATA[levelId];
+function GamePlay({ levelId, onBack, onComplete, isTimeAttack, path }) {
+  const data = path === 'pie' ? PIE_LEVEL_DATA[levelId] : CAKE_LEVEL_DATA[levelId];
   const [shuffledPool, setShuffledPool] = useState([]);
   const [selected,  setSelected]  = useState([]);
   const [submitted, setSubmitted] = useState(false);
@@ -412,6 +485,7 @@ export default function PickRightIngredientScreen() {
 
   const gameId   = `${GAME_BASE_ID}_${path || 'cake'}`;
   const unlocked = gameProgress[gameId] || [];
+  const levels   = path === 'pie' ? PIE_LEVELS : CAKE_LEVELS;
 
   const handleComplete = (score, total, isPerfect, levelData, timedOut = false) => {
     const basePoints  = isTimeAttack
@@ -421,11 +495,13 @@ export default function PickRightIngredientScreen() {
     addCoins(pointsEarned);
 
     if (isPerfect) {
-      if (levelData.next) {
-        unlockLevel(gameId, levelData.next);
+      const currentIdx = levels.findIndex((l) => l.id === levelData.id);
+      if (currentIdx !== -1 && currentIdx < levels.length - 1) {
+        unlockLevel(gameId, levels[currentIdx + 1].id);
       } else if (levelData.id === 'blueberry') {
-        // Unlock next GAME activity: Sequential Baking
-        unlockLevel('games_list', 'sequential_baking');
+        // Unlock next GAME activity: Sequential Baking for this specific path
+        const pathSuffix = path === 'pie' ? '_pie' : '_cake';
+        unlockLevel('games_list', `pick_right_ingredient${pathSuffix}`);
       }
       const ach = levelData.achievement;
       if (ach) {
@@ -506,9 +582,11 @@ export default function PickRightIngredientScreen() {
         {result ? (
           <GameResult
             {...result}
-            onNext={(id) => {
+            path={path}
+            onNext={() => {
+              const currentIdx = levels.findIndex((l) => l.id === result.levelData.id);
               setSelectedResult(null);
-              setSelectedLevel(id);
+              setSelectedLevel(levels[currentIdx + 1].id);
               setRetryCount(0);
             }}
             onRetry={() => {
@@ -523,12 +601,14 @@ export default function PickRightIngredientScreen() {
             onBack={() => setSelectedLevel(null)}
             onComplete={handleComplete}
             isTimeAttack={isTimeAttack}
+            path={path}
           />
         ) : (
           <LevelSelect
             onSelectLevel={(id) => { setSelectedLevel(id); setRetryCount(0); }}
             onTimeAttack={() => { setIsTimeAttack(true); setSelectedLevel('strawberry'); setRetryCount(0); }}
             unlockedLevels={unlocked}
+            path={path}
           />
         )}
       </View>

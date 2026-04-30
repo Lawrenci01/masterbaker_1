@@ -26,9 +26,12 @@ const TIMER_DURATION = 60; // seconds for time attack mode
 const GAME_BASE_ID   = 'spot_difference';
 
 const LEVEL_ACHIEVEMENTS = {
-  vanilla:   { id: 'eagle_eyes',        title: 'Eagle Eyes',        desc: 'Find all differences quickly' },
-  chocolate: { id: 'sharp_senses',      title: 'Sharp Senses',      desc: 'Perfect score on Chocolate Cake differences' },
-  blueberry: { id: 'difference_finder', title: 'Difference Finder', desc: 'Master the hardest spot-the-difference level' },
+  cake_vanilla:   { id: 'eagle_eyes',        title: 'Eagle Eyes',        desc: 'Find all differences quickly' },
+  cake_chocolate: { id: 'sharp_senses',      title: 'Sharp Senses',      desc: 'Perfect score on Chocolate Cake differences' },
+  cake_blueberry: { id: 'difference_finder', title: 'Difference Finder', desc: 'Master the hardest spot-the-difference level' },
+  pie_pumpkin:    { id: 'pie_eye',           title: 'Pie Eye',           desc: 'Spot all anomalies in the Pumpkin Pie' },
+  pie_buko:       { id: 'buko_spotter',      title: 'Buko Spotter',      desc: 'Perfect score on Buko Pie differences' },
+  pie_apple:      { id: 'apple_expert',      title: 'Apple Expert',      desc: 'Master the hardest pie spot-the-difference' },
 };
 
 const IMG = {
@@ -42,40 +45,84 @@ const IMG = {
   blueberryAnomaly:  require('../../../assets/images/spot-difference/blueberry-anomaly.png'),
 };
 
-const LEVELS = [
-  { id: 'vanilla',   label: 'VANILLA STRAWBERRY CAKE', difficulty: 'Easy',   diffColor: '#4CAF82', thumb: IMG.vanillaOriginal },
-  { id: 'chocolate', label: 'CHOCOLATE CAKE',          difficulty: 'Medium', diffColor: '#F59E0B', thumb: IMG.chocolateOriginal },
-  { id: 'blueberry', label: 'BLUEBERRY CAKE',          difficulty: 'Hard',   diffColor: '#E05252', thumb: IMG.blueberryOriginal },
+const CAKE_LEVELS = [
+  { id: 'cake_vanilla',   label: 'VANILLA STRAWBERRY CAKE', difficulty: 'Easy',   diffColor: '#4CAF82', thumb: IMG.vanillaOriginal },
+  { id: 'cake_chocolate', label: 'CHOCOLATE CAKE',          difficulty: 'Medium', diffColor: '#F59E0B', thumb: IMG.chocolateOriginal },
+  { id: 'cake_blueberry', label: 'BLUEBERRY CAKE',          difficulty: 'Hard',   diffColor: '#E05252', thumb: IMG.blueberryOriginal },
 ];
 
-const LEVEL_DATA = {
-  vanilla: {
-    id: 'vanilla',
+const PIE_LEVELS = [
+  { id: 'pie_pumpkin', label: 'PUMPKIN PIE', difficulty: 'Easy',   diffColor: '#4CAF82', thumb: require('../../../assets/images/ingredients/game/pie/pumkin.png') },
+  { id: 'pie_buko',    label: 'BUKO PIE',    difficulty: 'Medium', diffColor: '#F59E0B', thumb: require('../../../assets/images/ingredients/game/buko diff.png') },
+  { id: 'pie_apple',   label: 'APPLE PIE',   difficulty: 'Hard',   diffColor: '#E05252', thumb: require('../../../assets/images/ingredients/game/apple_pie_assemble.png') },
+];
+
+const CAKE_DATA = {
+  cake_vanilla: {
+    id: 'cake_vanilla',
     label: 'VANILLA STRAWBERRY CAKE',
     original: IMG.vanillaOriginal,
     anomaly:  IMG.vanillaAnomaly,
+    differences: [
+      { id: 1, top: '15%', left: '15%', found: false }, // Pink cream dollop (top left)
+      { id: 2, top: '30%', left: '46%', found: false }, // Whole strawberry (center)
+      { id: 3, top: '60%', left: '74%', found: false }, // Icing drip (right)
+    ],
+  },
+  cake_chocolate: {
+    id: 'cake_chocolate',
+    label: 'CHOCOLATE CAKE',
+    original: IMG.chocolateOriginal,
+    anomaly:  IMG.chocolateAnomaly,
+    differences: [
+      { id: 1, top: '18%', left: '22%', found: false }, // Pink cream dollop (top left)
+      { id: 2, top: '32%', left: '48%', found: false }, // Heart chocolate (center)
+      { id: 3, top: '60%', left: '50%', found: false }, // Chocolate drip (middle icing)
+    ],
+  },
+  cake_blueberry: {
+    id: 'cake_blueberry',
+    label: 'BLUEBERRY CAKE',
+    original: IMG.blueberryOriginal,
+    anomaly:  IMG.blueberryAnomaly,
+    differences: [
+      { id: 1, top: '22%', left: '33%', found: false }, // Leaf (top left circle)
+      { id: 2, top: '35%', left: '48%', found: false }, // Berry (center circle)
+      { id: 3, top: '56%', left: '68%', found: false }, // Heart (right side circle)
+      { id: 4, top: '63%', left: '35%', found: false }, // Flower (bottom left circle)
+      { id: 5, top: '78%', left: '42%', found: false }, // Pink bead (bottom center circle)
+    ],
+  },
+};
+
+const PIE_DATA = {
+  pie_pumpkin: {
+    id: 'pie_pumpkin',
+    label: 'PUMPKIN PIE',
+    original: require('../../../assets/images/ingredients/game/pie/pumkin.png'),
+    anomaly:  require('../../../assets/images/ingredients/game/pie/pumkin(1).png'),
     differences: [
       { id: 1, top: '15%', left: '55%', found: false },
       { id: 2, top: '55%', left: '30%', found: false },
       { id: 3, top: '75%', left: '65%', found: false },
     ],
   },
-  chocolate: {
-    id: 'chocolate',
-    label: 'CHOCOLATE CAKE',
-    original: IMG.chocolateOriginal,
-    anomaly:  IMG.chocolateAnomaly,
+  pie_buko: {
+    id: 'pie_buko',
+    label: 'BUKO PIE',
+    original: require('../../../assets/images/ingredients/game/buko orig.png'),
+    anomaly:  require('../../../assets/images/ingredients/game/buko diff.png'),
     differences: [
       { id: 1, top: '20%', left: '50%', found: false },
       { id: 2, top: '50%', left: '25%', found: false },
       { id: 3, top: '70%', left: '60%', found: false },
     ],
   },
-  blueberry: {
-    id: 'blueberry',
-    label: 'BLUEBERRY CAKE',
-    original: IMG.blueberryOriginal,
-    anomaly:  IMG.blueberryAnomaly,
+  pie_apple: {
+    id: 'pie_apple',
+    label: 'APPLE PIE',
+    original: require('../../../assets/images/ingredients/game/different_pie.png'),
+    anomaly:  require('../../../assets/images/ingredients/game/apple_pie_assemble.png'),
     differences: [
       { id: 1, top: '25%', left: '40%', found: false },
       { id: 2, top: '60%', left: '20%', found: false },
@@ -85,13 +132,15 @@ const LEVEL_DATA = {
 };
 
 // ── Level Select ──────────────────────────────────────────────────────────────
-function LevelSelect({ onSelectLevel, onTimeAttack, unlockedLevels }) {
+function LevelSelect({ onSelectLevel, onTimeAttack, unlockedLevels, path }) {
+  const levels = path === 'pie' ? PIE_LEVELS : CAKE_LEVELS;
   return (
     <ScrollView contentContainerStyle={styles.levelContainer} showsVerticalScrollIndicator={false}>
       <Text style={styles.sectionTitle}>Spot The Difference</Text>
       <Text style={styles.levelsLabel}>LEVELS</Text>
-      {LEVELS.map((l) => {
-        const isUnlocked = l.id === 'vanilla' || unlockedLevels.includes(l.id);
+      {levels.map((l, idx) => {
+        // Unlock first level by default, others only if in unlockedLevels array
+        const isUnlocked = idx === 0 || unlockedLevels.includes(l.id);
         return (
           <TouchableOpacity
             key={l.id}
@@ -133,7 +182,8 @@ function LevelSelect({ onSelectLevel, onTimeAttack, unlockedLevels }) {
 }
 
 // ── Game Result ───────────────────────────────────────────────────────────────
-function GameResult({ score, total, isPerfect, levelData, pointsEarned, timedOut, onNext, onRetry, onHome }) {
+function GameResult({ score, total, isPerfect, levelData, pointsEarned, timedOut, onNext, onRetry, onHome, path }) {
+  const levels = path === 'pie' ? PIE_LEVELS : CAKE_LEVELS;
   return (
     <View style={styles.resultContainer}>
       <View style={styles.resultCard}>
@@ -164,7 +214,7 @@ function GameResult({ score, total, isPerfect, levelData, pointsEarned, timedOut
 
         <View style={styles.resultActions}>
           {isPerfect ? (
-            LEVELS.findIndex((l) => l.id === levelData.id) < LEVELS.length - 1 ? (
+            levels.findIndex((l) => l.id === levelData.id) < levels.length - 1 ? (
               <TouchableOpacity style={[styles.actionBtn, styles.btnNext]} onPress={() => onNext('next')}>
                 <Text style={styles.actionBtnText}>Next Level</Text>
               </TouchableOpacity>
@@ -190,8 +240,8 @@ function GameResult({ score, total, isPerfect, levelData, pointsEarned, timedOut
 }
 
 // ── GamePlay ──────────────────────────────────────────────────────────────────
-function GamePlay({ levelId, onBack, onComplete, isTimeAttack }) {
-  const data = LEVEL_DATA[levelId];
+function GamePlay({ levelId, onBack, onComplete, isTimeAttack, path }) {
+  const data = path === 'pie' ? PIE_DATA[levelId] : CAKE_DATA[levelId];
   const [diffs,    setDiffs]    = useState(data.differences.map((d) => ({ ...d })));
   const [timeLeft, setTimeLeft] = useState(isTimeAttack ? TIMER_DURATION : null);
   const gameFinishedRef = useRef(false);
@@ -285,16 +335,22 @@ function GamePlay({ levelId, onBack, onComplete, isTimeAttack }) {
       {/* Modified image with hotspots */}
       <Text style={styles.imageLabel}>Tap the differences ↓</Text>
       <View style={styles.imageCardModified}>
-        <Image source={data.anomaly} style={styles.cakeImage} resizeMode="contain" />
-        {diffs.map((d) => (
-          <TouchableOpacity
-            key={d.id}
-            style={[styles.hotspot, { top: d.top, left: d.left }, d.found && styles.hotspotFound]}
-            onPress={() => markFound(d.id)}
-          >
-            {d.found && <Ionicons name="checkmark" size={20} color={colors.success} />}
-          </TouchableOpacity>
-        ))}
+        <View style={styles.hotspotContainer}>
+          <Image source={data.anomaly} style={styles.cakeImage} resizeMode="contain" />
+          {diffs.map((d) => (
+            <TouchableOpacity
+              key={d.id}
+              style={[styles.hotspot, { top: d.top, left: d.left }]}
+              onPress={() => markFound(d.id)}
+            >
+              {d.found && (
+                <View style={styles.foundIndicator}>
+                  <Ionicons name="checkmark" size={20} color={colors.success} />
+                </View>
+              )}
+            </TouchableOpacity>
+          ))}
+        </View>
       </View>
 
       {/* Info bar */}
@@ -368,6 +424,7 @@ export default function SpotDifferenceScreen() {
 
   const gameId   = `${GAME_BASE_ID}_${path || 'cake'}`;
   const unlocked = gameProgress[gameId] || [];
+  const levels   = path === 'pie' ? PIE_LEVELS : CAKE_LEVELS;
 
   const handleComplete = (score, total, isPerfect, levelData, timedOut = false) => {
     const basePoints   = isTimeAttack
@@ -377,10 +434,11 @@ export default function SpotDifferenceScreen() {
     addCoins(pointsEarned);
 
     if (isPerfect) {
-      const currentIdx = LEVELS.findIndex((l) => l.id === levelData.id);
-      if (currentIdx !== -1 && currentIdx < LEVELS.length - 1) {
-        unlockLevel(gameId, LEVELS[currentIdx + 1].id);
+      const currentIdx = levels.findIndex((l) => l.id === levelData.id);
+      if (currentIdx !== -1 && currentIdx < levels.length - 1) {
+        unlockLevel(gameId, levels[currentIdx + 1].id);
       }
+
       const ach = LEVEL_ACHIEVEMENTS[levelData.id];
       if (ach) {
         const uid = getUserId(user);
@@ -460,10 +518,11 @@ export default function SpotDifferenceScreen() {
         {result ? (
           <GameResult
             {...result}
+            path={path}
             onNext={() => {
-              const currentIdx = LEVELS.findIndex((l) => l.id === result.levelData.id);
+              const currentIdx = levels.findIndex((l) => l.id === result.levelData.id);
               setSelectedResult(null);
-              setSelectedLevel(LEVELS[currentIdx + 1].id);
+              setSelectedLevel(levels[currentIdx + 1].id);
               setRetryCount(0);
             }}
             onRetry={() => {
@@ -475,6 +534,7 @@ export default function SpotDifferenceScreen() {
         ) : selectedLevel ? (
           <GamePlay
             levelId={selectedLevel}
+            path={path}
             onBack={() => setSelectedLevel(null)}
             onComplete={handleComplete}
             isTimeAttack={isTimeAttack}
@@ -484,6 +544,7 @@ export default function SpotDifferenceScreen() {
             onSelectLevel={(id) => { setSelectedLevel(id); setRetryCount(0); }}
             onTimeAttack={() => { setIsTimeAttack(true); setSelectedLevel('vanilla'); setRetryCount(0); }}
             unlockedLevels={unlocked}
+            path={path}
           />
         )}
       </View>
@@ -588,17 +649,25 @@ const styles = StyleSheet.create({
   imageCardModified: {
     backgroundColor: colors.brandLight, borderRadius: radius.xl,
     borderWidth: 1.5, borderColor: colors.brand,
-    height: 200, justifyContent: 'center', alignItems: 'center',
+    height: 250, justifyContent: 'center', alignItems: 'center',
     marginBottom: 14, position: 'relative', overflow: 'hidden',
+  },
+  hotspotContainer: {
+    width: '100%', height: '100%', position: 'relative',
   },
   cakeImage: { width: '100%', height: '100%' },
   hotspot: {
-    position: 'absolute', width: 46, height: 46, borderRadius: 23,
-    borderWidth: 2.5, borderColor: colors.brand,
-    backgroundColor: 'rgba(200,130,74,0.15)',
+    position: 'absolute', width: 50, height: 50, borderRadius: 25,
+    backgroundColor: 'transparent', // Invisible touch area
     justifyContent: 'center', alignItems: 'center',
   },
-  hotspotFound: { backgroundColor: 'rgba(76,175,130,0.35)', borderColor: colors.success },
+  foundIndicator: {
+    width: 32, height: 32, borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.8)',
+    borderWidth: 2, borderColor: colors.success,
+    justifyContent: 'center', alignItems: 'center',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 3, elevation: 3,
+  },
 
   infoBarPill: {
     backgroundColor: '#FEF9C3',

@@ -33,6 +33,7 @@ const IMG = {
 const mapType = (t = '') => {
   const s = t.toLowerCase();
   if (s.includes('true') || s.includes('false') || s === 'true_false') return 'true_false';
+  if (s.includes('multiple') && s.includes('select'))                   return 'multiple_select';
   if (s.includes('multiple') || s.includes('choice'))                   return 'multiple_choice';
   if (s.includes('fill') || s.includes('blank') || s.includes('identification')) return 'fill_blank';
   if (s.includes('match'))                                               return 'matching';
@@ -84,13 +85,17 @@ const parseLean = (data) => {
               ? { id: o.option_id ?? null, text: o.option_text ?? String(o) }
               : { id: null, text: String(o) })
           : null;
+
+        const ts = cp.timestamp ?? cp.checkpoint_time ?? cp.stop_time ?? cp.time ?? null;
+        const finalTs = ts != null ? Number(ts) : (cp.order_index ?? cpIdx + 1) * 30;
+
         checkpoints.push({
           id:           q.question_id ?? `${cpIdx}-${qIdx}`,
           checkpointId: cp.checkpoint_id ?? cp.id,
           questionId:   q.question_id,
           activityId,
           orderIndex:   cp.order_index ?? cpIdx + 1,
-          timestamp:    (cp.order_index ?? cpIdx + 1) * 30,
+          timestamp:    finalTs,
           type:         mapType(q.question_type ?? q.type ?? ''),
           title:        cp.title ?? `Checkpoint #${cpIdx + 1}`,
           question:     q.question_text ?? q.question ?? '',
@@ -131,6 +136,13 @@ const parseLean = (data) => {
 const checkLocal = (cp, answer) => {
   if (cp.type === 'matching')   return true;
   if (cp.type === 'true_false') return String(answer).toLowerCase() === String(cp.answer).toLowerCase();
+  
+  if (cp.type === 'multiple_select') {
+    const userAns = String(answer).split(',').map(s => s.trim().toLowerCase()).sort();
+    const correctAns = String(cp.answer).split(',').map(s => s.trim().toLowerCase()).sort();
+    return JSON.stringify(userAns) === JSON.stringify(correctAns);
+  }
+
   return String(answer).trim().toLowerCase() === String(cp.answer ?? '').toLowerCase();
 };
 
@@ -243,9 +255,17 @@ function Matching({ checkpoint, onAnswer }) {
     if (Object.keys(updated).length === pairs.length) setTimeout(() => onAnswer('matched'), 400);
   };
 
+  if (!pairs || pairs.length === 0) {
+    return (
+      <View style={{ padding: 20, alignItems: 'center' }}>
+        <Text style={{ color: colors.textMuted }}>No matching pairs available.</Text>
+      </View>
+    );
+  }
+
   return (
-    <View>
-      <Text style={styles.questionText}>Match each item.</Text>
+    <View style={styles.matchWrapper}>
+      <Text style={styles.matchingHeading}>Matching Type Question</Text>
       <View style={styles.matchContainer}>
         <View style={styles.matchCol}>
           {pairs.map((p, i) => (
@@ -276,6 +296,49 @@ function Matching({ checkpoint, onAnswer }) {
           ))}
         </View>
       </View>
+    </View>
+  );
+}
+
+function MultipleSelect({ checkpoint, onAnswer }) {
+  const [selected, setSelected] = useState([]);
+  const choices = checkpoint.choices ?? [];
+
+  const toggle = (i) => {
+    setSelected(prev => 
+      prev.includes(i) ? prev.filter(x => x !== i) : [...prev, i]
+    );
+  };
+
+  const handle = () => {
+    if (selected.length === 0) return;
+    const vals = selected.map(i => {
+      const choice = choices[i];
+      return typeof choice === 'object' ? (choice.text ?? choice.id) : choice;
+    });
+    onAnswer(vals.join(', '));
+  };
+
+  return (
+    <View>
+      <View style={styles.choiceGrid}>
+        {choices.map((c, i) => (
+          <TouchableOpacity
+            key={i}
+            style={[styles.choiceBtn, selected.includes(i) && styles.choiceSelected]}
+            onPress={() => toggle(i)}
+          >
+            <Text style={styles.choiceText}>{c?.text ?? c}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      <TouchableOpacity
+        style={[styles.submitBtn, { marginTop: 16 }, selected.length === 0 && { opacity: 0.5 }]}
+        onPress={handle}
+        disabled={selected.length === 0}
+      >
+        <Text style={styles.submitText}>Submit Selection</Text>
+      </TouchableOpacity>
     </View>
   );
 }
@@ -373,23 +436,97 @@ const getYouTubeId = (url) => {
 };
 
 const BREAD_MAKING_CHECKPOINTS = [
-  // Checkpoint 1: Major Ingredients in Baking (2:10)
-  { id: 'q1', timestamp: 130, type: 'fill_blank', title: 'Major Ingredients', question: 'According to the video, what is the most common type of flour used in bread making because of its high protein content?', answer: 'Bread Flour' },
-  { id: 'q2', timestamp: 130, type: 'multiple_choice', title: 'Major Ingredients', question: 'Which ingredient is described as providing the "sweetness" and helping the crust brown through caramelization?', choices: ['Yeast', 'Sugar', 'Salt', 'Shortening'], answer: 'Sugar' },
-  { id: 'q3', timestamp: 130, type: 'true_false', title: 'Major Ingredients', question: 'The video states that "shortening" is used to make the baked product tender and flaky.', answer: 'true' },
+  // Checkpoint 1: Major Ingredients in Baking (1:30)
+  { id: 'q1', timestamp: 90, orderIndex: 1, type: 'fill_blank', title: 'Major Ingredients', question: 'According to the video, what is the most common type of flour used in bread making because of its high protein content?', answer: 'Bread Flour' },
+  { id: 'q2', timestamp: 90, orderIndex: 2, type: 'multiple_choice', title: 'Major Ingredients', question: 'Which ingredient is described as providing the "sweetness" and helping the crust brown through caramelization?', choices: ['Yeast', 'Sugar', 'Salt', 'Shortening'], answer: 'Sugar' },
+  { id: 'q3', timestamp: 90, orderIndex: 3, type: 'true_false', title: 'Major Ingredients', question: 'The video states that "shortening" is used to make the baked product tender and flaky.', answer: 'true' },
   
-  // Checkpoint 2: Minor Ingredients and Leavening (3:20)
-  { id: 'q4', timestamp: 200, type: 'fill_blank', title: 'Minor Ingredients', question: 'What is the biological leavening agent mentioned in the video that produces carbon dioxide to make the dough rise?', answer: 'Yeast' },
-  { id: 'q5', timestamp: 200, type: 'multiple_choice', title: 'Minor Ingredients', question: 'What is the primary function of salt in the dough, as explained in the lesson?', choices: ['To make the dough rise faster', 'To provide the main structure', 'To control the rate of yeast fermentation and improve flavor', 'To add yellow color to the bread'], answer: 'To control the rate of yeast fermentation and improve flavor' },
-  { id: 'q6', timestamp: 200, type: 'true_false', title: 'Minor Ingredients', question: 'Water is the only liquid ingredient mentioned that can be used to hydrate the flour.', answer: 'false' },
+  // Checkpoint 2: Minor Ingredients and Leavening (2:40)
+  { id: 'q4', timestamp: 160, orderIndex: 4, type: 'fill_blank', title: 'Minor Ingredients', question: 'What is the biological leavening agent mentioned in the video that produces carbon dioxide to make the dough rise?', answer: 'Yeast' },
+  { id: 'q5', timestamp: 160, orderIndex: 5, type: 'multiple_choice', title: 'Minor Ingredients', question: 'What is the primary function of salt in the dough, as explained in the lesson?', choices: ['To make the dough rise faster', 'To provide the main structure', 'To control the rate of yeast fermentation and improve flavor', 'To add yellow color to the bread'], answer: 'To control the rate of yeast fermentation and improve flavor' },
+  { id: 'q6', timestamp: 160, orderIndex: 6, type: 'true_false', title: 'Minor Ingredients', question: 'Water is the only liquid ingredient mentioned that can be used to hydrate the flour.', answer: 'false' },
 
-  // Checkpoint 3: Tools, Equipment, and Measuring (4:45)
-  { id: 'q7', timestamp: 285, type: 'fill_blank', title: 'Tools & Equipment', question: 'What is the specific name for the cabinet-like equipment used to provide a warm, humid environment for dough fermentation?', answer: 'Proofer' },
-  { id: 'q8', timestamp: 285, type: 'multiple_choice', title: 'Tools & Equipment', question: 'When measuring dry ingredients like flour, what does the video demonstrate you should use to level off the top of the cup?', choices: ['Your finger', 'A spoon', 'A spatula or straight-edged knife', 'A measuring tape'], answer: 'A spatula or straight-edged knife' },
-  { id: 'q9', timestamp: 285, type: 'true_false', title: 'Tools & Equipment', question: '"Mise en place" is a French term shown in the video that means having all your tools and ingredients ready before you start.', answer: 'true' },
+  // Checkpoint 3: Tools, Equipment, and Measuring (3:50)
+  { id: 'q7', timestamp: 230, orderIndex: 7, type: 'fill_blank', title: 'Tools & Equipment', question: 'What is the specific name for the cabinet-like equipment used to provide a warm, humid environment for dough fermentation?', answer: 'Proofer' },
+  { id: 'q8', timestamp: 230, orderIndex: 8, type: 'multiple_choice', title: 'Tools & Equipment', question: 'When measuring dry ingredients like flour, what does the video demonstrate you should use to level off the top of the cup?', choices: ['Your finger', 'A spoon', 'A spatula or straight-edged knife', 'A measuring tape'], answer: 'A spatula or straight-edged knife' },
+  { id: 'q9', timestamp: 230, orderIndex: 9, type: 'true_false', title: 'Tools & Equipment', question: '"Mise en place" is a French term shown in the video that means having all your tools and ingredients ready before you start.', answer: 'true' },
 
-  // Checkpoint 4: Safety and Sanitation (5:12)
-  { id: 'q10', timestamp: 312, type: 'fill_blank', title: 'Safety & Sanitation', question: 'To prevent physical contamination, what item should a baker wear on their head according to the hygiene segment?', answer: 'Hairnet' },
+  // Checkpoint 4: Matching Ingredients (4:30)
+  { 
+    id: 'q10', 
+    timestamp: 270, 
+    orderIndex: 10,
+    type: 'matching', 
+    title: 'Ingredient Roles', 
+    question: 'Match each ingredient to its role.',
+    pairs: [
+      { left: 'Flour',     right: 'Main Structure' },
+      { left: 'Sugar',     right: 'Sweetness & Browning' },
+      { left: 'Yeast',     right: 'Leavening Agent' },
+      { left: 'Salt',      right: 'Controls Fermentation' },
+      { left: 'Shortening', right: 'Tender & Flaky' },
+    ]
+  },
+];
+
+const PIE_MAKING_CHECKPOINTS = [
+  // Checkpoint 1: Preparation and Hygiene 01:28
+  { 
+    id: 'pie_cp1', 
+    timestamp: 88, 
+    orderIndex: 1,
+    type: 'multiple_select', 
+    title: 'Preparation and Hygiene', 
+    question: 'Which of the following items are considered part of the Personal Protective Equipment (PPE) mentioned by Mom Marian? (Select all that apply)', 
+    choices: ['Apron', 'Hairnet', 'Rolling pin', 'Clean hands'], 
+    answer: 'Apron, Hairnet, Clean hands' 
+  },
+  // Checkpoint 2: The Fluted Edge 01:48
+  { 
+    id: 'pie_cp2', 
+    timestamp: 108, 
+    orderIndex: 2,
+    type: 'true_false', 
+    title: 'The Fluted Edge', 
+    question: 'True or False: To create a fluted edge, you should use a dough cutter to slice a wavelike pattern into the crust.', 
+    answer: 'false' 
+  },
+  // Checkpoint 3: The Rope or Twisted Edge 02:06
+  { 
+    id: 'pie_cp3', 
+    timestamp: 126, 
+    orderIndex: 3,
+    type: 'fill_blank', 
+    title: 'The Rope or Twisted Edge', 
+    question: 'What is the helpful "Tip" Mom Marian shared to prevent the dough from breaking while creating a rope or twisted edge?', 
+    answer: 'Avoid over-twisting' 
+  },
+  // Checkpoint 4: Lattice and Cutouts 02:48
+  { 
+    id: 'pie_cp4', 
+    timestamp: 168, 
+    orderIndex: 4,
+    type: 'multiple_choice', 
+    title: 'Lattice and Cutouts', 
+    question: 'When creating a lattice crust, why is it important to keep the strips of dough even?', 
+    choices: [
+      'To make the pie bake faster', 
+      'To ensure a balanced and neat design', 
+      'To save dough for the bottom crust', 
+      'To prevent the filling from bubbling over'
+    ], 
+    answer: 'To ensure a balanced and neat design' 
+  },
+  // Checkpoint 5: Final Presentation 03:12
+  { 
+    id: 'pie_cp5', 
+    timestamp: 192, 
+    orderIndex: 5,
+    type: 'true_false', 
+    title: 'Final Presentation', 
+    question: 'According to the lesson, a well-decorated pie crust should be neat, balanced, and visually appealing even before baking.', 
+    answer: 'true' 
+  },
 ];
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
@@ -431,38 +568,54 @@ export default function VideoLessonScreen() {
         if (!playerRef.current) return;
         try {
           const currentTime = await playerRef.current.getCurrentTime();
-          setCurrentPosSec(currentTime);
+          
+          if (typeof currentTime === 'number') {
+            // ALWAYS update the progress bar position
+            setCurrentPosSec(currentTime);
 
-          if (!durationSetRef.current) {
-            const dur = await playerRef.current.getDuration();
-            if (dur > 0) {
-              durationSetRef.current = true;
-              setVideoDuration(dur);
-              // Calculate timestamps if not provided by API
-              const cps = checkpointsRef.current;
-              if (cps.length > 0) {
-                const updated = cps.map(cp => ({
-                  ...cp,
-                  timestamp: cp.timestamp ?? (cp.orderIndex / (cps.length + 1)) * dur,
-                }));
-                checkpointsRef.current = updated;
-                setCheckpoints(updated);
+            if (!durationSetRef.current) {
+              const dur = await playerRef.current.getDuration();
+              if (dur > 0) {
+                durationSetRef.current = true;
+                setVideoDuration(dur);
+                
+                // If using fallback logic (timestamp is null or 0), recalculate
+                const cps = checkpointsRef.current;
+                const needsRecalc = cps.some(cp => cp.timestamp == null || cp.timestamp === 0);
+                if (needsRecalc) {
+                   const updated = cps.map((cp, idx) => {
+                    if (cp.timestamp != null && cp.timestamp > 0) return cp;
+                    const order = cp.orderIndex ?? (idx + 1);
+                    return { ...cp, timestamp: (order / (cps.length + 1)) * dur };
+                  });
+                  checkpointsRef.current = updated;
+                  setCheckpoints(updated);
+                }
+              }
+            }
+
+            const cps = checkpointsRef.current;
+            for (let i = 0; i < cps.length; i++) {
+              const cp = cps[i];
+              // Ensure we don't trigger if the timestamp is 0 unless video has actually started
+              if (cp.timestamp === 0 && currentTime < 0.1) continue;
+              
+              if (!shownRef.current.has(cp.id) && currentTime >= cp.timestamp) {
+                // Buffer to avoid premature triggers during video buffering/startup
+                // Unless the checkpoint is explicitly at 0, wait for at least 0.5s
+                if (cp.timestamp > 0 && currentTime < 0.5) continue;
+
+                shownRef.current.add(cp.id);
+                setPlaying(false);
+                setActiveCpIdx(i);
+                break;
               }
             }
           }
-
-          const cps = checkpointsRef.current;
-          for (let i = 0; i < cps.length; i++) {
-            const cp = cps[i];
-            if (!shownRef.current.has(cp.id) && currentTime >= cp.timestamp) {
-              shownRef.current.add(cp.id);
-              setPlaying(false);
-              setActiveCpIdx(i);
-              break;
-            }
-          }
-        } catch (e) {}
-      }, 500);
+        } catch (e) {
+          console.log('[SyncInterval] error:', e);
+        }
+      }, 800);
     }
     return () => clearInterval(interval);
   }, [playing, showResult]);
@@ -470,7 +623,7 @@ export default function VideoLessonScreen() {
   useEffect(() => { loadActivity(); }, [activityId, courseId]);
 
   const loadActivity = async () => {
-    const fallbackTitle = path === 'cake' ? 'Cakes | Basic with Babish' : 'Pies | Basic with Babish';
+    const fallbackTitle = path === 'cake' ? 'Cakes | Basic with Babish' : 'Pies | Lesson with Mom Marian';
     let id = activityId ?? courseId;
 
     try {
@@ -493,21 +646,32 @@ export default function VideoLessonScreen() {
 
       if (apiId) setResolvedActivityId(apiId);
       setTitle(t || fallbackTitle);
+      
+      // Force correct video for pie path if missing
+      if (!url && path === 'pie') {
+        url = 'https://www.youtube.com/watch?v=0pL0_7kI014';
+      }
       setVideoUrl(url);
       setVideoId(getYouTubeId(url));
 
-      // Use API checkpoints if available, otherwise fallback to hardcoded bread-making ones
-      if (cps && cps.length > 0) {
+      // For the Pie path, we force the hardcoded checkpoints to ensure accuracy
+      // as per user requirement, even if API returns different/broken data.
+      if (path === 'pie') {
+        setCheckpoints(PIE_MAKING_CHECKPOINTS);
+        checkpointsRef.current = PIE_MAKING_CHECKPOINTS;
+      } else if (cps && cps.length > 0) {
         setCheckpoints(cps);
         checkpointsRef.current = cps;
       } else {
-        setCheckpoints(BREAD_MAKING_CHECKPOINTS);
-        checkpointsRef.current = BREAD_MAKING_CHECKPOINTS;
+        const fallbackCps = path === 'cake' ? BREAD_MAKING_CHECKPOINTS : PIE_MAKING_CHECKPOINTS;
+        setCheckpoints(fallbackCps);
+        checkpointsRef.current = fallbackCps;
       }
     } catch (err) {
       setTitle(fallbackTitle);
-      setCheckpoints(BREAD_MAKING_CHECKPOINTS);
-      checkpointsRef.current = BREAD_MAKING_CHECKPOINTS;
+      const fallbackCps = path === 'pie' ? PIE_MAKING_CHECKPOINTS : BREAD_MAKING_CHECKPOINTS;
+      setCheckpoints(fallbackCps);
+      checkpointsRef.current = fallbackCps;
     } finally {
       setLoading(false);
     }
@@ -620,6 +784,8 @@ export default function VideoLessonScreen() {
         return cp.choices?.length
           ? <MultipleChoice key={cp.id} {...props} />
           : <FillBlank      key={cp.id} {...props} />;
+      case 'multiple_select':
+        return <MultipleSelect key={cp.id} {...props} />;
       case 'true_false': return <TrueFalse key={cp.id} {...props} />;
       case 'fill_blank': return <FillBlank key={cp.id} {...props} />;
       case 'matching':   return <Matching  key={cp.id} {...props} />;
@@ -865,30 +1031,30 @@ const styles = StyleSheet.create({
   submitBtn: { backgroundColor: colors.brand, borderRadius: radius.full, paddingVertical: 14, alignItems: 'center' },
   submitText: { color: colors.white, fontWeight: '700', fontSize: 15 },
 
-  matchContainer: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  matchCol: { flex: 1, gap: 10 },
+  matchWrapper: { marginTop: 10, width: '100%' },
+  matchContainer: { flexDirection: 'row', gap: 12, marginTop: 16 },
+  matchCol: { flex: 1, gap: 12 },
   matchItem: {
-    backgroundColor: '#FDF2E9', borderWidth: 1.5, borderColor: '#D9C5B2',
-    borderRadius: radius.lg, padding: 12, minHeight: 64, justifyContent: 'center',
-    shadowColor: colors.brandDark, shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05, shadowRadius: 3, elevation: 1,
+    backgroundColor: '#FFF8F0', borderWidth: 1.5, borderColor: '#E9D7C3',
+    borderRadius: radius.xl, padding: 12, minHeight: 70, justifyContent: 'center',
+    shadowColor: colors.brandDark, shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1, shadowRadius: 4, elevation: 2,
   },
   matchSelected: { borderColor: colors.brand, backgroundColor: colors.brandLight, borderWidth: 2 },
   matchMatched:  { borderColor: colors.success, backgroundColor: '#E8F8F0', opacity: 0.8 },
   matchText: { 
-    fontSize: 12, 
-    fontWeight: '600', 
-    color: colors.brandDark, 
+    fontSize: 13, 
+    fontWeight: '700', 
+    color: '#8B5E3C', 
     lineHeight: 18, 
     textAlign: 'center' 
   },
   matchingHeading: {
-    fontSize: 22,
+    fontSize: 18,
     fontWeight: '800',
-    color: colors.brand,
+    color: '#8B5E3C',
     textAlign: 'center',
-    letterSpacing: 0.5,
-    fontFamily: 'PlayfairDisplay_700Bold',
+    marginBottom: 8,
   },
 
   // ── Result ────────────────────────────────────────────

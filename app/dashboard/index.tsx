@@ -24,15 +24,24 @@ const IMG = {
   cake:     require('../../assets/images/courses/cake.png'),
   pie:      require('../../assets/images/courses/pie.png'),
   gameCtrl: require('../../assets/images/game-controller.png'),
+  baker:    require('../../assets/images/baker.png'),
 };
 
-const FALLBACK_LEADERBOARD = [
-  { rank: 1, name: 'Tiya Imelda', points: 6942, color: '#F4A261' },
-  { rank: 2, name: 'John Pork',   points: 6700, color: '#A8DADC' },
-  { rank: 3, name: 'Mang Kanor',  points: 5893, color: '#8BC34A' },
+const PLACEHOLDER_STUDENTS = [
+  { name: 'Alex M.',    points: 2840 },
+  { name: 'Sam K.',     points: 2100 },
+  { name: 'Jordan L.',  points: 1750 },
+  { name: 'Taylor R.',  points: 1520 },
+  { name: 'Casey B.',   points: 1280 },
+  { name: 'Morgan S.',  points:  980 },
+  { name: 'Riley D.',   points:  760 },
+  { name: 'Quinn A.',   points:  540 },
+  { name: 'Drew P.',    points:  310 },
 ];
 
 const AVATAR_COLORS = ['#F4A261','#A8DADC','#8BC34A','#E8A0BF','#B0C4DE','#DDA0DD','#90EE90','#FFD700','#FFA07A','#C8824A'];
+
+const clean = (v) => (v && v !== 'null' && v !== 'undefined' ? v : null);
 
 const resolveName = (entry) =>
   entry?.name ??
@@ -42,7 +51,27 @@ const resolveName = (entry) =>
   entry?.username ??
   `Student ${entry?.rank ?? ''}`;
 
-const clean = (v) => (v && v !== 'null' && v !== 'undefined' ? v : null);
+function buildMockEntries(user, coins) {
+  const myName =
+    clean(user?.firstname) || clean(user?.firstName) ||
+    clean(user?.first_name) || clean(user?.name?.split(' ')[0]) || 'You';
+  const myPoints = coins ?? 0;
+
+  // Insert the real user into the sorted placeholder list
+  const all = [
+    ...PLACEHOLDER_STUDENTS,
+    { name: myName, points: myPoints, isMe: true },
+  ].sort((a, b) => b.points - a.points);
+
+  return all.map((e, i) => ({
+    ...e,
+    rank:  i + 1,
+    color: AVATAR_COLORS[i % AVATAR_COLORS.length],
+    is_current_user: !!e.isMe,
+  }));
+}
+
+const MEDAL = { 1: '🥇', 2: '🥈', 3: '🥉' };
 
 function BottomNav({ router, activeTab }) {
   const { profileImage } = useAuth();
@@ -80,8 +109,8 @@ function BottomNav({ router, activeTab }) {
 
 export default function DashboardScreen() {
   const router = useRouter();
-  const { user, coins } = useAuth();
-  const [leaderboard,    setLeaderboard]    = useState(FALLBACK_LEADERBOARD);
+  const { user, coins, profileImage } = useAuth();
+  const [leaderboard,    setLeaderboard]    = useState([]);
   const [loadingLeader,  setLoadingLeader]  = useState(true);
   const [cakeCourse,     setCakeCourse]     = useState(null);
   const [pieCourse,      setPieCourse]      = useState(null);
@@ -108,18 +137,54 @@ export default function DashboardScreen() {
         else if (Array.isArray(res?.users))             list = res.users;
         else                                            list = [];
 
-        if (!list.length) return;
-        const top3 = list.slice(0, 3).map((e, i) => ({
+        if (!list.length) {
+          const mocks = buildMockEntries(user, coins);
+          const top3 = mocks.slice(0, 3).map(e => ({ ...e, isMe: !!e.is_current_user }));
+          
+          // Check if current user is below top 3
+          const myEntry = mocks.find(e => e.is_current_user);
+          if (myEntry && myEntry.rank > 3) {
+            top3.push({ ...myEntry, isMe: true });
+          }
+          setLeaderboard(top3);
+          return;
+        }
+
+        const ranked = list.map((e, i) => ({
+          ...e,
           rank:   e.rank   ?? i + 1,
           name:   resolveName(e),
           points: e.points ?? e.total_points ?? e.score ?? 0,
           color:  AVATAR_COLORS[i % AVATAR_COLORS.length],
         }));
+
+        // Find current user's entry
+        const myUid = user?.user_id ?? user?.id ?? user?.uid;
+        const myRankEntry = ranked.find(e => 
+          (e.user_id && e.user_id === myUid) || 
+          (e.student_id && e.student_id === myUid) ||
+          e.is_current_user
+        );
+
+        // Preview: Top 3 + Me (if not in top 3)
+        const preview = ranked.slice(0, 3).map(e => ({ ...e, isMe: e.rank === myRankEntry?.rank }));
+        if (myRankEntry && myRankEntry.rank > 3) {
+          preview.push({ ...myRankEntry, isMe: true });
+        }
+
+        setLeaderboard(preview);
+      })
+      .catch(() => {
+        const mocks = buildMockEntries(user, coins);
+        const top3 = mocks.slice(0, 3).map(e => ({ ...e, isMe: !!e.is_current_user }));
+        const myEntry = mocks.find(e => e.is_current_user);
+        if (myEntry && myEntry.rank > 3) {
+          top3.push({ ...myEntry, isMe: true });
+        }
         setLeaderboard(top3);
       })
-      .catch(() => {})
       .finally(() => setLoadingLeader(false));
-  }, []);
+  }, [user]);
 
   const firstName =
     clean(user?.firstname) ||
@@ -132,7 +197,7 @@ export default function DashboardScreen() {
 
   const goToCourse = (course, fallbackPath) => {
     if (course?.course_id) {
-      router.push(`/dashboard/video-lesson?courseId=${course.course_id}`);
+      router.push(`/dashboard/video-lesson?courseId=${course.course_id}&path=${fallbackPath}`);
     } else {
       router.push(`/dashboard/video-lesson?path=${fallbackPath}`);
     }
@@ -220,24 +285,46 @@ export default function DashboardScreen() {
 
           {loadingLeader
             ? <ActivityIndicator color={colors.brand} style={{ paddingVertical: 16 }} />
-            : leaderboard.map((entry) => (
-              <View key={entry.rank} style={styles.leaderRow}>
-                <View style={styles.leaderLeft}>
-                  <View style={[styles.avatar, { backgroundColor: entry.color }]}>
-                    <Ionicons name="person" size={20} color="#fff" />
+            : leaderboard.map((entry) => {
+              const isMe = !!entry.isMe;
+              const isTop3 = entry.rank <= 3;
+
+              return (
+                <View 
+                  key={entry.rank} 
+                  style={[
+                    styles.leaderRow, 
+                    isMe && styles.currentUserRow
+                  ]}
+                >
+                  <View style={styles.leaderLeft}>
+                    <Text style={styles.rankText}>
+                      {isTop3 ? MEDAL[entry.rank] : entry.rank}
+                    </Text>
+                    
+                    {isMe && profileImage ? (
+                      <View style={[styles.avatar, { borderWidth: 2, borderColor: colors.brand }]}>
+                        <Image source={{ uri: profileImage }} style={{ width: '100%', height: '100%', borderRadius: 19 }} />
+                      </View>
+                    ) : (
+                      <View style={[styles.avatar, { backgroundColor: isMe ? colors.brandLight : entry.color }]}>
+                        <Ionicons name="person" size={20} color={isMe ? colors.brandDark : "#fff"} />
+                      </View>
+                    )}
+
+                    <Text style={[styles.leaderName, isMe && { fontWeight: '800', color: colors.brandDark }]}>
+                      {entry.name} {isMe ? '(You)' : ''}
+                    </Text>
                   </View>
-                  <Text style={styles.leaderName}>
-                    {entry.rank}. {entry.name}
-                  </Text>
+                  <View style={styles.leaderRight}>
+                    <Image source={IMG.coin} style={styles.leaderCoin} />
+                    <Text style={[styles.leaderScore, isMe && { color: colors.brand }]}>
+                      {entry.points.toLocaleString()}
+                    </Text>
+                  </View>
                 </View>
-                <View style={styles.leaderRight}>
-                  <Image source={IMG.coin} style={styles.leaderCoin} />
-                  <Text style={styles.leaderScore}>
-                    {entry.points.toLocaleString()}
-                  </Text>
-                </View>
-              </View>
-            ))
+              );
+            })
           }
         </TouchableOpacity>
       </ScrollView>
@@ -420,7 +507,19 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },
+  currentUserRow: {
+    backgroundColor: colors.brandLight,
+    marginHorizontal: -spacing.md,
+    paddingHorizontal: spacing.md,
+  },
   leaderLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  rankText: {
+    width: 24,
+    fontSize: 14,
+    fontWeight: '800',
+    color: colors.textMuted,
+    textAlign: 'center',
+  },
   avatar: {
     width: 38,
     height: 38,

@@ -44,7 +44,7 @@ const FALLBACK_GAMES = [
     label: 'Spot the Difference',
     activityId: 'spot_difference',
     icon: '🔍',
-    desc: 'Find what changed between two cake images',
+    desc: 'Find what changed between two pastry images',
   },
 ];
 
@@ -60,10 +60,10 @@ const GAME_ICONS = {
 const GAME_DESCS = {
   'pick-right-ingredient': 'Choose the correct ingredients for each pastry',
   'sequential-baking':     'Arrange the baking steps in the right order',
-  'spot-difference':       'Find what changed between two cake images',
+  'spot-difference':       'Find what changed between two pastry images',
   'pick_right_ingredient': 'Choose the correct ingredients for each pastry',
   'sequential_baking':     'Arrange the baking steps in the right order',
-  'spot_difference':       'Find what changed between two cake images',
+  'spot_difference':       'Find what changed between two pastry images',
 };
 
 const GAME_ROUTE = {
@@ -207,7 +207,18 @@ export default function GamesListScreen() {
           <ActivityIndicator style={{ padding: 24 }} color={colors.brand} />
         ) : (
           games.map((game, index) => {
-            const isUnlocked = index === 0 || unlocked.includes(game.activityId || game.id);
+            // Progression logic: 
+            // 1. Pick the Right Ingredient (index 0) is always the entry point.
+            // 2. Subsequent games unlock only if the previous one in THIS specific path is fully completed.
+            
+            const prevGame = index > 0 ? games[index - 1] : null;
+            const pathSuffix = path === 'pie' ? '_pie' : '_cake';
+            
+            // The unique key for completion should include the path to keep Cake and Pie progress separate.
+            const completionKey = prevGame ? `${prevGame.activityId || prevGame.id}${pathSuffix}` : null;
+            
+            const isUnlocked = index === 0 || unlocked.includes(completionKey);
+
             return (
               <TouchableOpacity
                 key={game.id + index}

@@ -74,19 +74,47 @@ const LEVEL_ACHIEVEMENTS = {
   blueberry:  { id: 'baking_pro',      title: 'Baking Pro',      desc: 'Master the hardest baking sequence' },
 };
 
-const LEVELS = [
+const CAKE_LEVELS = [
   { id: 'strawberry', label: 'VANILLA STRAWBERRY CAKE', difficulty: 'Easy',   diffColor: '#4CAF82', thumb: IMG.vanilla },
   { id: 'chocolate',  label: 'CHOCOLATE CAKE',          difficulty: 'Medium', diffColor: '#F59E0B', thumb: IMG.chocolate },
   { id: 'blueberry',  label: 'BLUEBERRY CAKE',          difficulty: 'Hard',   diffColor: '#E05252', thumb: IMG.blueberry },
 ];
 
-const PIE_STEPS = [
+const PIE_LEVELS = [
+  { id: 'strawberry', label: 'PUMPKIN PIE',   difficulty: 'Easy',   diffColor: '#4CAF82', thumb: require('../../../assets/images/ingredients/game/pie/pumkin.png') },
+  { id: 'chocolate',  label: 'BUKO PIE',      difficulty: 'Medium', diffColor: '#F59E0B', thumb: require('../../../assets/images/ingredients/game/buko diff.png') },
+  { id: 'blueberry',  label: 'APPLE PIE',     difficulty: 'Hard',   diffColor: '#E05252', thumb: require('../../../assets/images/ingredients/game/apple_pie_assemble.png') },
+];
+
+const PIE_STEPS_PUMPKIN = [
+  { order: 1, label: 'Prepare and roll the crust',     img: IMG.step1 },
+  { order: 2, label: 'Shape the pie crust in the pan', img: IMG.step2 },
+  { order: 3, label: 'Add the pumpkin filling',        img: IMG.step3 },
+  { order: 4, label: 'Smooth the top surface',         img: IMG.step4 },
+  { order: 5, label: 'Bake the pie in the oven',       img: IMG.step5 },
+];
+
+const PIE_STEPS_BUKO = [
+  { order: 1, label: 'Prepare and roll the crust',     img: IMG.step1 },
+  { order: 2, label: 'Shape the pie crust in the pan', img: IMG.step2 },
+  { order: 3, label: 'Add the buko filling',           img: IMG.step3 },
+  { order: 4, label: 'Top with another crust layer',   img: IMG.step4 },
+  { order: 5, label: 'Bake the pie in the oven',       img: IMG.step5 },
+];
+
+const PIE_STEPS_APPLE = [
   { order: 1, label: 'Prepare and roll the crust',     img: IMG.step1 },
   { order: 2, label: 'Shape the pie crust in the pan', img: IMG.step2 },
   { order: 3, label: 'Add the apple filling',          img: IMG.step3 },
   { order: 4, label: 'Design the lattice top',         img: IMG.step4 },
   { order: 5, label: 'Bake the pie in the oven',       img: IMG.step5 },
 ];
+
+const PIE_LEVEL_STEPS = {
+  strawberry: PIE_STEPS_PUMPKIN,
+  chocolate:  PIE_STEPS_BUKO,
+  blueberry:  PIE_STEPS_APPLE,
+};
 
 const STRAWBERRY_STEPS = [
   { order: 1, label: 'Prepare ingredients', img: IMG.straw1 },
@@ -108,15 +136,15 @@ const CHOCOLATE_STEPS = [
 ];
 
 const BLUEBERRY_STEPS = [
-  { order: 1, label: 'Prepare ingredients', img: IMG.blue2 },
-  { order: 2, label: 'Sift dry ingredients', img: IMG.blue3 },
-  { order: 3, label: 'Mix ingredients', img: IMG.blue6 },
-  { order: 4, label: 'Add eggs one at a time', img: IMG.blue5 },
-  { order: 5, label: 'Add milk gradually', img: IMG.blue7 },
-  { order: 6, label: 'Cream butter and sugar', img: IMG.blue4 },
-  { order: 7, label: 'Combine mixtures', img: IMG.blue8 },
-  { order: 8, label: 'Pour into pan', img: IMG.blue9 },
-  { order: 9, label: 'Preheat oven', img: IMG.blue1 },
+  { order: 1, label: 'Preheat oven', img: IMG.blue1 },
+  { order: 2, label: 'Measure ingredients', img: IMG.blue2 },
+  { order: 3, label: 'Sift dry ingredients', img: IMG.blue3 },
+  { order: 4, label: 'Cream butter and sugar', img: IMG.blue4 },
+  { order: 5, label: 'Add eggs one at a time', img: IMG.blue5 },
+  { order: 6, label: 'Mix dry ingredients', img: IMG.blue6 },
+  { order: 7, label: 'Add milk gradually', img: IMG.blue7 },
+  { order: 8, label: 'Combine mixtures', img: IMG.blue8 },
+  { order: 9, label: 'Pour and level batter', img: IMG.blue9 },
   { order: 10, label: 'Bake', img: IMG.blue10 },
   { order: 11, label: 'Cool the cake', img: IMG.blue11 },
   { order: 12, label: 'Frost and decorate', img: IMG.blue12 },
@@ -129,13 +157,15 @@ const CAKE_LEVEL_STEPS = {
 };
 
 // ── Level Select ──────────────────────────────────────────────────────────────
-function LevelSelect({ onSelectLevel, onTimeAttack, unlockedLevels }) {
+function LevelSelect({ onSelectLevel, onTimeAttack, unlockedLevels, path }) {
+  const levels = path === 'pie' ? PIE_LEVELS : CAKE_LEVELS;
   return (
     <ScrollView contentContainerStyle={styles.levelContainer} showsVerticalScrollIndicator={false}>
       <Text style={styles.sectionTitle}>Sequential Baking</Text>
       <Text style={styles.levelsLabel}>LEVELS</Text>
-      {LEVELS.map((l) => {
-        const isUnlocked = l.id === 'strawberry' || unlockedLevels.includes(l.id);
+      {levels.map((l, idx) => {
+        // Unlock first level by default, others only if in unlockedLevels array
+        const isUnlocked = idx === 0 || unlockedLevels.includes(l.id);
         return (
           <TouchableOpacity
             key={l.id}
@@ -177,7 +207,8 @@ function LevelSelect({ onSelectLevel, onTimeAttack, unlockedLevels }) {
 }
 
 // ── Game Result ───────────────────────────────────────────────────────────────
-function GameResult({ score, total, isPerfect, levelData, pointsEarned, timedOut, onNext, onRetry, onHome }) {
+function GameResult({ score, total, isPerfect, levelData, pointsEarned, timedOut, onNext, onRetry, onHome, path }) {
+  const levels = path === 'pie' ? PIE_LEVELS : CAKE_LEVELS;
   return (
     <View style={styles.resultContainer}>
       <View style={styles.resultCard}>
@@ -209,7 +240,7 @@ function GameResult({ score, total, isPerfect, levelData, pointsEarned, timedOut
         <View style={styles.resultActions}>
           {isPerfect ? (
             <>
-              {LEVELS.findIndex((l) => l.id === levelData.id) < LEVELS.length - 1 && (
+              {levels.findIndex((l) => l.id === levelData.id) < levels.length - 1 && (
                 <TouchableOpacity style={[styles.actionBtn, styles.btnNext]} onPress={() => onNext('next')}>
                   <Text style={styles.actionBtnText}>Next Level</Text>
                 </TouchableOpacity>
@@ -242,7 +273,7 @@ function GamePlay({ onBack, onComplete, levelId, isTimeAttack, path }) {
   const [timeLeft, setTimeLeft] = useState(isTimeAttack ? TIMER_DURATION : null);
   const gameFinishedRef = useRef(false);
 
-  const steps = path === 'pie' ? PIE_STEPS : (CAKE_LEVEL_STEPS[levelId] || STRAWBERRY_STEPS);
+  const steps = path === 'pie' ? (PIE_LEVEL_STEPS[levelId] || PIE_STEPS_APPLE) : (CAKE_LEVEL_STEPS[levelId] || STRAWBERRY_STEPS);
 
   const [displayOrder] = useState(() => [...steps].sort(() => Math.random() - 0.5));
   const nextExpected = tapped.length + 1;
@@ -409,6 +440,7 @@ export default function SequentialBakingScreen() {
 
   const gameId   = `${GAME_BASE_ID}_${path || 'cake'}`;
   const unlocked = gameProgress[gameId] || [];
+  const levels   = path === 'pie' ? PIE_LEVELS : CAKE_LEVELS;
 
   const handleComplete = (score, total, isPerfect, levelData, timedOut = false) => {
     const basePoints   = isTimeAttack
@@ -418,12 +450,13 @@ export default function SequentialBakingScreen() {
     addCoins(pointsEarned);
 
     if (isPerfect) {
-      const currentIdx = LEVELS.findIndex((l) => l.id === levelData.id);
-      if (currentIdx !== -1 && currentIdx < LEVELS.length - 1) {
-        unlockLevel(gameId, LEVELS[currentIdx + 1].id);
+      const currentIdx = levels.findIndex((l) => l.id === levelData.id);
+      if (currentIdx !== -1 && currentIdx < levels.length - 1) {
+        unlockLevel(gameId, levels[currentIdx + 1].id);
       } else if (levelData.id === 'blueberry') {
-        // Unlock next GAME activity: Spot the Difference
-        unlockLevel('games_list', 'spot_difference');
+        // Unlock next GAME activity: Spot the Difference for this specific path
+        const pathSuffix = path === 'pie' ? '_pie' : '_cake';
+        unlockLevel('games_list', `sequential_baking${pathSuffix}`);
       }
       const ach = LEVEL_ACHIEVEMENTS[levelData.id];
       if (ach) {
@@ -504,10 +537,11 @@ export default function SequentialBakingScreen() {
         {result ? (
           <GameResult
             {...result}
+            path={path}
             onNext={() => {
-              const currentIdx = LEVELS.findIndex((l) => l.id === result.levelData.id);
+              const currentIdx = levels.findIndex((l) => l.id === result.levelData.id);
               setSelectedResult(null);
-              setSelectedLevel(LEVELS[currentIdx + 1].id);
+              setSelectedLevel(levels[currentIdx + 1].id);
               setRetryCount(0);
             }}
             onRetry={() => {
@@ -529,6 +563,7 @@ export default function SequentialBakingScreen() {
             onSelectLevel={(id) => { setSelectedLevel(id); setRetryCount(0); }}
             onTimeAttack={() => { setIsTimeAttack(true); setSelectedLevel('strawberry'); setRetryCount(0); }}
             unlockedLevels={unlocked}
+            path={path}
           />
         )}
       </View>
