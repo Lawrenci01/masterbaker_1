@@ -96,18 +96,23 @@ export default function LeaderboardScreen() {
 
       // Sort by points descending then rank
       const sorted = [...list].sort((a, b) => {
-        const pA = a.points ?? a.total_points ?? a.score ?? 0;
-        const pB = b.points ?? b.total_points ?? b.score ?? 0;
+        const pA = a.total_points ?? a.points ?? a.score ?? 0;
+        const pB = b.total_points ?? b.points ?? b.score ?? 0;
         return pB - pA;
       });
 
-      const ranked = sorted.map((e, i) => ({
-        rank:            i + 1,
-        name:            resolveName(e),
-        points:          e.points ?? e.total_points ?? e.score ?? 0,
-        is_current_user: !!e.is_current_user || e.id === user?.id || e._id === user?.id,
-        color:           AVATAR_COLORS[i % AVATAR_COLORS.length],
-      }));
+      const ranked = sorted.map((e, i) => {
+        const userId = e.user_id ?? e.id ?? e._id;
+        const currentId = user?.id ?? user?.user_id ?? user?.student_id;
+
+        return {
+          rank:            e.rank_position ?? e.rank ?? i + 1,
+          name:            resolveName(e),
+          points:          e.total_points ?? e.points ?? e.score ?? 0,
+          is_current_user: !!e.is_current_user || (userId && currentId && String(userId) === String(currentId)),
+          color:           AVATAR_COLORS[i % AVATAR_COLORS.length],
+        };
+      });
       setEntries(ranked);
     } catch (err) {
       console.error('Leaderboard error:', err);
@@ -123,7 +128,12 @@ export default function LeaderboardScreen() {
 
   const top3        = entries.slice(0, 3);
   const rest        = entries.slice(3);
-  const podiumOrder = top3.length === 3 ? [top3[1], top3[0], top3[2]] : top3;
+  
+  // Arrange top 3 as [2nd, 1st, 3rd] for the podium look
+  let podiumOrder = [];
+  if (top3.length === 3) podiumOrder = [top3[1], top3[0], top3[2]];
+  else if (top3.length === 2) podiumOrder = [top3[1], top3[0]];
+  else podiumOrder = top3;
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -180,22 +190,30 @@ export default function LeaderboardScreen() {
         ) : (
           <>
             {/* Podium — top 3 */}
-            {podiumOrder.length === 3 && (
+            {podiumOrder.length > 0 && (
               <View style={styles.podiumRow}>
                 {podiumOrder.map((entry) => {
                   const isFirst = entry.rank === 1;
                   const isMe    = !!entry.is_current_user;
+                  // Use visual position for styling if rank is tied at rank 2 for everyone
+                  const visualRank = entries.findIndex(e => e === entry) + 1;
+                  const rankToStyle = entry.rank <= 3 ? entry.rank : visualRank;
+                  const cardKey = entry.user_id ?? entry.id ?? `podium-${entry.rank}-${entry.name}`;
+
                   return (
                     <View
-                      key={entry.rank}
+                      key={cardKey}
                       style={[
                         styles.podiumCard,
-                        { backgroundColor: PODIUM_BG[entry.rank], borderColor: PODIUM_BORDER[entry.rank] },
+                        { 
+                          backgroundColor: PODIUM_BG[rankToStyle] || colors.white, 
+                          borderColor:     PODIUM_BORDER[rankToStyle] || colors.border 
+                        },
                         isFirst && styles.podiumCardFirst,
                         isMe    && styles.podiumCardMe,
                       ]}
                     >
-                      <Text style={styles.podiumMedal}>{MEDAL[entry.rank]}</Text>
+                      <Text style={styles.podiumMedal}>{MEDAL[rankToStyle] || '🏅'}</Text>
                       <View style={[
                         styles.podiumAvatar,
                         { backgroundColor: isMe ? colors.brandLight : entry.color },
@@ -228,9 +246,10 @@ export default function LeaderboardScreen() {
               <View style={styles.listCard}>
                 {rest.map((entry, index) => {
                   const isMe = !!entry.is_current_user;
+                  const rowKey = entry.user_id ?? entry.id ?? `rank-${entry.rank}-${index}`;
                   return (
                     <View
-                      key={entry.rank}
+                      key={rowKey}
                       style={[
                         styles.listRow,
                         index < rest.length - 1 && styles.listRowBorder,
