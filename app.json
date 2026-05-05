@@ -1,17 +1,18 @@
 {
   "expo": {
-    "name": "MyApps",
-    "slug": "MyApps",
+    "name": "MasterBaker",
+    "slug": "master-baker",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/baker.png",
-    "scheme": "myapps",
+    "scheme": "masterbaker",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true
     },
     "android": {
+      "package": "com.masterbaker.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/baker.png",
@@ -19,7 +20,10 @@
         "monochromeImage": "./assets/images/baker.png"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "output": "static",
@@ -50,6 +54,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "48086f9d-ad91-4417-ad8c-2ea94cdd3dbe"
+      }
     }
   }
 }

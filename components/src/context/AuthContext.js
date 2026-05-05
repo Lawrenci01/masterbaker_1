@@ -3,6 +3,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authApi } from '../api/auth';
 import { gamificationApi, progressApi } from '../api/progress';
+import { studentApi } from '../api/student';
 import { usersApi } from '../api/users';
 
 const AuthContext = createContext(null);
@@ -184,7 +185,9 @@ export function AuthProvider({ children }) {
     setCoins((prev) => {
       const next = prev + amount;
       if (uid) AsyncStorage.setItem(coinsKey(uid), String(next));
-      gamificationApi.completeLesson({ points_earned: amount, source: 'game_activity' }).catch(() => {});
+      if (amount > 0) {
+        studentApi.addPoints({ points: amount }).catch(() => {});
+      }
       return next;
     });
   };

@@ -24,6 +24,6 @@ export const badgesApi = {
 
 export const achievementsApi = {
   getAll:       ()                                    => get('/api/achievements'),
-  getMine:      ()                                    => get('/api/achievements/me'),
+  getMine:      ()                                    => get('/api/student/achievements'),
   unlock:       (achievementId, studentId)            => post(`/api/achievements/${achievementId}/unlock/${studentId}`, {}),
 };

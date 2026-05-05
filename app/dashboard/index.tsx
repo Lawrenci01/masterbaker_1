@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
   Image,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, spacing, radius } from '../../components/src/theme';
@@ -27,18 +28,6 @@ const IMG = {
   baker:    require('../../assets/images/baker.png'),
 };
 
-const PLACEHOLDER_STUDENTS = [
-  { name: 'Alex M.',    points: 2840 },
-  { name: 'Sam K.',     points: 2100 },
-  { name: 'Jordan L.',  points: 1750 },
-  { name: 'Taylor R.',  points: 1520 },
-  { name: 'Casey B.',   points: 1280 },
-  { name: 'Morgan S.',  points:  980 },
-  { name: 'Riley D.',   points:  760 },
-  { name: 'Quinn A.',   points:  540 },
-  { name: 'Drew P.',    points:  310 },
-];
-
 const AVATAR_COLORS = ['#F4A261','#A8DADC','#8BC34A','#E8A0BF','#B0C4DE','#DDA0DD','#90EE90','#FFD700','#FFA07A','#C8824A'];
 
 const clean = (v) => (v && v !== 'null' && v !== 'undefined' ? v : null);
@@ -50,26 +39,6 @@ const resolveName = (entry) =>
     : null) ??
   entry?.username ??
   `Student ${entry?.rank ?? ''}`;
-
-function buildMockEntries(user, coins) {
-  const myName =
-    clean(user?.firstname) || clean(user?.firstName) ||
-    clean(user?.first_name) || clean(user?.name?.split(' ')[0]) || 'You';
-  const myPoints = coins ?? 0;
-
-  // Insert the real user into the sorted placeholder list
-  const all = [
-    ...PLACEHOLDER_STUDENTS,
-    { name: myName, points: myPoints, isMe: true },
-  ].sort((a, b) => b.points - a.points);
-
-  return all.map((e, i) => ({
-    ...e,
-    rank:  i + 1,
-    color: AVATAR_COLORS[i % AVATAR_COLORS.length],
-    is_current_user: !!e.isMe,
-  }));
-}
 
 const MEDAL = { 1: '🥇', 2: '🥈', 3: '🥉' };
 
@@ -116,7 +85,8 @@ export default function DashboardScreen() {
   const [pieCourse,      setPieCourse]      = useState(null);
   const [loadingCourses, setLoadingCourses] = useState(true);
 
-  useEffect(() => {
+  // Courses only need to load once
+  useFocusEffect(useCallback(() => {
     coursesApi.getAll()
       .then((res) => {
         const list = Array.isArray(res) ? res : (res?.courses ?? res?.data ?? []);
@@ -125,30 +95,20 @@ export default function DashboardScreen() {
       })
       .catch(() => {})
       .finally(() => setLoadingCourses(false));
+  }, []));
 
+  // Leaderboard preview — refetches every time the dashboard comes into focus
+  useFocusEffect(useCallback(() => {
+    setLoadingLeader(true);
     gamificationApi.getLeaderboard()
       .then((res) => {
-        let list;
-        if      (Array.isArray(res))                    list = res;
-        else if (Array.isArray(res?.leaderboard))       list = res.leaderboard;
-        else if (Array.isArray(res?.data?.leaderboard)) list = res.data.leaderboard;
-        else if (Array.isArray(res?.data))              list = res.data;
-        else if (Array.isArray(res?.students))          list = res.students;
-        else if (Array.isArray(res?.users))             list = res.users;
-        else                                            list = [];
-
-        if (!list.length) {
-          const mocks = buildMockEntries(user, coins);
-          const top3 = mocks.slice(0, 3).map(e => ({ ...e, isMe: !!e.is_current_user }));
-          
-          // Check if current user is below top 3
-          const myEntry = mocks.find(e => e.is_current_user);
-          if (myEntry && myEntry.rank > 3) {
-            top3.push({ ...myEntry, isMe: true });
-          }
-          setLeaderboard(top3);
-          return;
-        }
+        const list =
+          Array.isArray(res)                    ? res :
+          Array.isArray(res?.leaderboard)       ? res.leaderboard :
+          Array.isArray(res?.data?.leaderboard) ? res.data.leaderboard :
+          Array.isArray(res?.data)              ? res.data :
+          Array.isArray(res?.students)          ? res.students :
+          Array.isArray(res?.users)             ? res.users : [];
 
         const ranked = list.map((e, i) => ({
           ...e,
@@ -158,33 +118,27 @@ export default function DashboardScreen() {
           color:  AVATAR_COLORS[i % AVATAR_COLORS.length],
         }));
 
-        // Find current user's entry
         const myUid = user?.user_id ?? user?.id ?? user?.uid;
-        const myRankEntry = ranked.find(e => 
-          (e.user_id && e.user_id === myUid) || 
-          (e.student_id && e.student_id === myUid) ||
-          e.is_current_user
+        const myEntry = ranked.find(e =>
+          e.is_current_user ||
+          (e.user_id    && e.user_id    === myUid) ||
+          (e.student_id && e.student_id === myUid)
         );
 
-        // Preview: Top 3 + Me (if not in top 3)
-        const preview = ranked.slice(0, 3).map(e => ({ ...e, isMe: e.rank === myRankEntry?.rank }));
-        if (myRankEntry && myRankEntry.rank > 3) {
-          preview.push({ ...myRankEntry, isMe: true });
+        // Show top 3 + current user if they're outside top 3
+        const preview = ranked.slice(0, 3).map(e => ({
+          ...e,
+          isMe: myEntry ? e.rank === myEntry.rank : false,
+        }));
+        if (myEntry && myEntry.rank > 3) {
+          preview.push({ ...myEntry, isMe: true });
         }
 
         setLeaderboard(preview);
       })
-      .catch(() => {
-        const mocks = buildMockEntries(user, coins);
-        const top3 = mocks.slice(0, 3).map(e => ({ ...e, isMe: !!e.is_current_user }));
-        const myEntry = mocks.find(e => e.is_current_user);
-        if (myEntry && myEntry.rank > 3) {
-          top3.push({ ...myEntry, isMe: true });
-        }
-        setLeaderboard(top3);
-      })
+      .catch(() => setLeaderboard([]))
       .finally(() => setLoadingLeader(false));
-  }, [user]);
+  }, [user]));
 
   const firstName =
     clean(user?.firstname) ||
@@ -283,37 +237,34 @@ export default function DashboardScreen() {
             <Text style={styles.leaderHeading}>POINTS:</Text>
           </View>
 
-          {loadingLeader
-            ? <ActivityIndicator color={colors.brand} style={{ paddingVertical: 16 }} />
-            : leaderboard.map((entry) => {
-              const isMe = !!entry.isMe;
+          {loadingLeader ? (
+            <ActivityIndicator color={colors.brand} style={{ paddingVertical: 16 }} />
+          ) : leaderboard.length === 0 ? (
+            <Text style={styles.leaderEmpty}>No rankings yet — complete a game to appear here!</Text>
+          ) : (
+            leaderboard.map((entry) => {
+              const isMe  = !!entry.isMe;
               const isTop3 = entry.rank <= 3;
-
               return (
-                <View 
-                  key={entry.rank} 
-                  style={[
-                    styles.leaderRow, 
-                    isMe && styles.currentUserRow
-                  ]}
+                <View
+                  key={entry.rank}
+                  style={[styles.leaderRow, isMe && styles.currentUserRow]}
                 >
                   <View style={styles.leaderLeft}>
                     <Text style={styles.rankText}>
                       {isTop3 ? MEDAL[entry.rank] : entry.rank}
                     </Text>
-                    
                     {isMe && profileImage ? (
                       <View style={[styles.avatar, { borderWidth: 2, borderColor: colors.brand }]}>
                         <Image source={{ uri: profileImage }} style={{ width: '100%', height: '100%', borderRadius: 19 }} />
                       </View>
                     ) : (
                       <View style={[styles.avatar, { backgroundColor: isMe ? colors.brandLight : entry.color }]}>
-                        <Ionicons name="person" size={20} color={isMe ? colors.brandDark : "#fff"} />
+                        <Ionicons name="person" size={20} color={isMe ? colors.brandDark : '#fff'} />
                       </View>
                     )}
-
                     <Text style={[styles.leaderName, isMe && { fontWeight: '800', color: colors.brandDark }]}>
-                      {entry.name} {isMe ? '(You)' : ''}
+                      {entry.name}{isMe ? ' (You)' : ''}
                     </Text>
                   </View>
                   <View style={styles.leaderRight}>
@@ -325,7 +276,7 @@ export default function DashboardScreen() {
                 </View>
               );
             })
-          }
+          )}
         </TouchableOpacity>
       </ScrollView>
 
@@ -498,6 +449,10 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: colors.text,
     letterSpacing: 1,
+  },
+  leaderEmpty: {
+    fontSize: 13, color: colors.textMuted, textAlign: 'center',
+    paddingVertical: 16, fontStyle: 'italic',
   },
   leaderRow: {
     flexDirection: 'row',

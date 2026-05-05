@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,12 +8,14 @@ import {
   StyleSheet,
   ActivityIndicator,
   Image,
+  RefreshControl,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAuth } from '../../components/src/context/AuthContext';
-import { gamificationApi } from '../../components/src/api/progress';
+import { studentApi } from '../../components/src/api/student';
 import { colors, spacing, radius } from '../../components/src/theme';
 
 const IMG = {
@@ -22,53 +24,18 @@ const IMG = {
   gameCtrl: require('../../assets/images/game-controller.png'),
 };
 
-const AVATAR_COLORS = ['#F4A261','#A8DADC','#8BC34A','#E8A0BF','#B0C4DE','#DDA0DD','#90EE90','#FFD700','#FFA07A','#C8824A'];
-const MEDAL       = { 1: '🥇', 2: '🥈', 3: '🥉' };
-const PODIUM_BG   = { 1: '#FFF3C4', 2: '#E8F0F8', 3: '#F0F5E8' };
-const PODIUM_BORDER = { 1: '#F5A623', 2: '#A8C4DC', 3: '#8BC34A' };
+const AVATAR_COLORS  = ['#F4A261','#A8DADC','#8BC34A','#E8A0BF','#B0C4DE','#DDA0DD','#90EE90','#FFD700','#FFA07A','#C8824A'];
+const MEDAL          = { 1: '🥇', 2: '🥈', 3: '🥉' };
+const PODIUM_BG      = { 1: '#FFF3C4', 2: '#E8F0F8', 3: '#F0F5E8' };
+const PODIUM_BORDER  = { 1: '#F5A623', 2: '#A8C4DC', 3: '#8BC34A' };
 
-// Placeholder students used when the API hasn't returned real data yet
-const PLACEHOLDER_STUDENTS = [
-  { name: 'Alex M.',    points: 2840 },
-  { name: 'Sam K.',     points: 2100 },
-  { name: 'Jordan L.',  points: 1750 },
-  { name: 'Taylor R.',  points: 1520 },
-  { name: 'Casey B.',   points: 1280 },
-  { name: 'Morgan S.',  points:  980 },
-  { name: 'Riley D.',   points:  760 },
-  { name: 'Quinn A.',   points:  540 },
-  { name: 'Drew P.',    points:  310 },
-];
-
-const clean = (v) => (v && v !== 'null' && v !== 'undefined' ? v : null);
-
-const resolveName = (entry) =>
-  entry?.name ??
-  (entry?.firstname || entry?.firstName
-    ? `${entry.firstname ?? entry.firstName} ${entry.lastname ?? entry.lastName ?? ''}`.trim()
+const resolveName = (e) =>
+  e?.name ??
+  (e?.firstname || e?.firstName
+    ? `${e.firstname ?? e.firstName} ${e.lastname ?? e.lastName ?? ''}`.trim()
     : null) ??
-  entry?.username ??
-  `Student ${entry?.rank ?? ''}`;
-
-function buildMockEntries(user, coins) {
-  const myName =
-    clean(user?.firstname) || clean(user?.firstName) ||
-    clean(user?.name?.split(' ')[0]) || 'You';
-  const myPoints = coins ?? 0;
-
-  // Insert the real user into the sorted placeholder list
-  const all = [
-    ...PLACEHOLDER_STUDENTS,
-    { name: myName, points: myPoints, isMe: true },
-  ].sort((a, b) => b.points - a.points);
-
-  return all.map((e, i) => ({
-    ...e,
-    rank:  i + 1,
-    color: AVATAR_COLORS[i % AVATAR_COLORS.length],
-    is_current_user: !!e.isMe,
-  }));
-}
+  e?.username ??
+  `Student ${e?.rank ?? ''}`;
 
 function BottomNav({ router, activeTab }) {
   const { profileImage } = useAuth();
@@ -80,14 +47,12 @@ function BottomNav({ router, activeTab }) {
       >
         <Image source={IMG.gameCtrl} style={styles.navGameImg} resizeMode="contain" />
       </TouchableOpacity>
-
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'leaderboard' && styles.navActive]}
         onPress={() => router.push('/dashboard/leaderboard')}
       >
         <MaterialCommunityIcons name="podium" size={28} color={colors.brandDark} />
       </TouchableOpacity>
-
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'profile' && styles.navActive]}
         onPress={() => router.push('/dashboard/profile')}
@@ -107,42 +72,54 @@ function BottomNav({ router, activeTab }) {
 export default function LeaderboardScreen() {
   const router = useRouter();
   const { user, coins, profileImage } = useAuth();
-  const [entries, setEntries] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [entries,    setEntries]    = useState([]);
+  const [loading,    setLoading]    = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   const displayName =
-    clean(user?.firstname) || clean(user?.firstName) ||
-    clean(user?.first_name) || clean(user?.name?.split(' ')[0]) || 'You';
+    user?.firstname ?? user?.firstName ?? user?.first_name ??
+    user?.name?.split(' ')[0] ?? 'You';
 
-  useEffect(() => {
-    gamificationApi.getLeaderboard()
-      .then((res) => {
-        let list;
-        if      (Array.isArray(res))                    list = res;
-        else if (Array.isArray(res?.leaderboard))       list = res.leaderboard;
-        else if (Array.isArray(res?.data?.leaderboard)) list = res.data.leaderboard;
-        else if (Array.isArray(res?.data))              list = res.data;
-        else if (Array.isArray(res?.students))          list = res.students;
-        else if (Array.isArray(res?.users))             list = res.users;
-        else                                            list = [];
+  const fetchLeaderboard = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
 
-        if (list.length > 0) {
-          const ranked = list.map((e, i) => ({
-            ...e,
-            rank:   e.rank   ?? i + 1,
-            points: e.points ?? e.total_points ?? e.score ?? 0,
-            color:  AVATAR_COLORS[i % AVATAR_COLORS.length],
-          }));
-          setEntries(ranked);
-        } else {
-          setEntries(buildMockEntries(user, coins));
-        }
-      })
-      .catch(() => {
-        setEntries(buildMockEntries(user, coins));
-      })
-      .finally(() => setLoading(false));
+    try {
+      const res  = await studentApi.getLeaderboard();
+      const list =
+        Array.isArray(res)                    ? res :
+        Array.isArray(res?.leaderboard)       ? res.leaderboard :
+        Array.isArray(res?.data?.leaderboard) ? res.data.leaderboard :
+        Array.isArray(res?.data)              ? res.data :
+        Array.isArray(res?.students)          ? res.students :
+        Array.isArray(res?.users)             ? res.users : [];
+
+      // Sort by points descending then rank
+      const sorted = [...list].sort((a, b) => {
+        const pA = a.points ?? a.total_points ?? a.score ?? 0;
+        const pB = b.points ?? b.total_points ?? b.score ?? 0;
+        return pB - pA;
+      });
+
+      const ranked = sorted.map((e, i) => ({
+        rank:            i + 1,
+        name:            resolveName(e),
+        points:          e.points ?? e.total_points ?? e.score ?? 0,
+        is_current_user: !!e.is_current_user || e.id === user?.id || e._id === user?.id,
+        color:           AVATAR_COLORS[i % AVATAR_COLORS.length],
+      }));
+      setEntries(ranked);
+    } catch (err) {
+      console.error('Leaderboard error:', err);
+      setEntries([]);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   }, []);
+
+  // Refetch every time the screen comes into focus
+  useFocusEffect(useCallback(() => { fetchLeaderboard(); }, [fetchLeaderboard]));
 
   const top3        = entries.slice(0, 3);
   const rest        = entries.slice(3);
@@ -175,7 +152,6 @@ export default function LeaderboardScreen() {
         </View>
       </View>
 
-      {/* Title */}
       <View style={styles.titleRow}>
         <Text style={styles.pageTitle}>LEADERBOARD</Text>
       </View>
@@ -184,9 +160,23 @@ export default function LeaderboardScreen() {
         style={styles.scroll}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => fetchLeaderboard(true)}
+            colors={[colors.brand]}
+            tintColor={colors.brand}
+          />
+        }
       >
         {loading ? (
           <ActivityIndicator size="large" color={colors.brand} style={{ marginTop: 40 }} />
+        ) : entries.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Ionicons name="podium-outline" size={64} color={colors.border} />
+            <Text style={styles.emptyTitle}>No rankings yet</Text>
+            <Text style={styles.emptyDesc}>Complete game activities to appear on the leaderboard!</Text>
+          </View>
         ) : (
           <>
             {/* Podium — top 3 */}
@@ -220,7 +210,7 @@ export default function LeaderboardScreen() {
                         )}
                       </View>
                       <Text style={styles.podiumName} numberOfLines={1}>
-                        {isMe ? displayName : entry.name?.split(' ')[0] ?? resolveName(entry).split(' ')[0]}
+                        {isMe ? displayName : entry.name.split(' ')[0]}
                       </Text>
                       {isMe && <Text style={styles.podiumYouBadge}>You</Text>}
                       <View style={styles.podiumPoints}>
@@ -249,7 +239,6 @@ export default function LeaderboardScreen() {
                     >
                       <Text style={styles.listRank}>{entry.rank}</Text>
 
-                      {/* Avatar */}
                       {isMe && profileImage ? (
                         <View style={[styles.listAvatar, styles.listAvatarMe]}>
                           <Image source={{ uri: profileImage }} style={styles.listAvatarFull} />
@@ -265,7 +254,7 @@ export default function LeaderboardScreen() {
                       )}
 
                       <Text style={[styles.listName, isMe && styles.currentUserName]}>
-                        {isMe ? `${displayName} (You)` : (entry.name ?? resolveName(entry))}
+                        {isMe ? `${displayName} (You)` : entry.name}
                       </Text>
                       <View style={styles.listRight}>
                         <Image source={IMG.coin} style={styles.listCoinImg} />
@@ -312,7 +301,6 @@ const styles = StyleSheet.create({
   coinText: { fontSize: 13, fontWeight: '700', color: colors.brandDark },
 
   titleRow: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: spacing.md, paddingTop: 14, paddingBottom: 4,
   },
   pageTitle: {
@@ -320,7 +308,13 @@ const styles = StyleSheet.create({
     textShadowColor: colors.brandDark, textShadowOffset: { width: 2, height: 2 }, textShadowRadius: 0,
   },
 
-  // ── Podium ──────────────────────────────────────────────────
+  emptyState: {
+    flex: 1, alignItems: 'center', justifyContent: 'center',
+    paddingTop: 80, gap: 12,
+  },
+  emptyTitle: { fontSize: 18, fontWeight: '800', color: colors.textMuted },
+  emptyDesc:  { fontSize: 13, color: colors.textMuted, textAlign: 'center', lineHeight: 20, paddingHorizontal: 32 },
+
   podiumRow: {
     flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-end',
     gap: 10, marginBottom: spacing.md, marginTop: spacing.sm,
@@ -355,7 +349,6 @@ const styles = StyleSheet.create({
   podiumCoinImg: { width: 14, height: 14 },
   podiumScore:   { fontSize: 12, fontWeight: '700', color: colors.brandDark },
 
-  // ── List ────────────────────────────────────────────────────
   listCard: {
     backgroundColor: colors.white, borderRadius: radius.xl,
     borderWidth: 1.5, borderColor: colors.border, overflow: 'hidden',
@@ -383,7 +376,6 @@ const styles = StyleSheet.create({
   listCoinImg:     { width: 18, height: 18 },
   listScore:       { fontSize: 14, fontWeight: '700', color: colors.brandDark },
 
-  // ── Bottom Nav ──────────────────────────────────────────────
   bottomNav: {
     flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center',
     paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.border,

@@ -14,7 +14,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors, spacing, radius } from '../../../components/src/theme';
-import { coursesApi } from '../../../components/src/api/courses';
+import { studentApi } from '../../../components/src/api/student';
 import { achievementsApi } from '../../../components/src/api/progress';
 import { getAchievementIcon } from '../../../components/src/achievements';
 import { useAuth } from '../../../components/src/context/AuthContext';
@@ -74,11 +74,31 @@ export default function GameActivitiesScreen() {
   const [loadingAch,    setLoadingAch]    = useState(true);
 
   useEffect(() => {
-    coursesApi.getAll()
+    studentApi.getGameDashboard()
       .then((res) => {
-        const list = Array.isArray(res) ? res : (res?.courses ?? res?.data ?? []);
-        setCakeCourse(list.find((c) => c.category?.toLowerCase().includes('cake')) ?? null);
-        setPieCourse( list.find((c) => c.category?.toLowerCase().includes('pie'))  ?? null);
+        const raw  = res?.data ?? res;
+        const list =
+          Array.isArray(raw?.paths)           ? raw.paths :
+          Array.isArray(raw)                  ? raw :
+          Array.isArray(raw?.courses)         ? raw.courses :
+          Array.isArray(raw?.learning_paths)  ? raw.learning_paths :
+          [];
+        setCakeCourse(
+          list.find((c) =>
+            c.path_id === 1 ||
+            c.name?.toLowerCase().includes('cake') ||
+            c.path_name?.toLowerCase().includes('cake') ||
+            c.course_title?.toLowerCase().includes('cake')
+          ) ?? null
+        );
+        setPieCourse(
+          list.find((c) =>
+            c.path_id === 2 ||
+            c.name?.toLowerCase().includes('pie') ||
+            c.path_name?.toLowerCase().includes('pie') ||
+            c.course_title?.toLowerCase().includes('pie')
+          ) ?? null
+        );
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -109,13 +129,8 @@ export default function GameActivitiesScreen() {
     }, [user])
   );
 
-  const goToGames = (course, fallback) => {
-    if (course?.course_id) {
-      // Always include path so game screens can make independent per-path progress keys
-      router.push(`/dashboard/game-activities/games?courseId=${course.course_id}&path=${fallback}`);
-    } else {
-      router.push(`/dashboard/game-activities/games?path=${fallback}`);
-    }
+  const goToGames = (fallback) => {
+    router.push(`/dashboard/game-activities/games?path=${fallback}`);
   };
 
   return (
@@ -159,34 +174,50 @@ export default function GameActivitiesScreen() {
         <TouchableOpacity
           style={styles.cakeCard}
           activeOpacity={0.88}
-          onPress={() => goToGames(cakeCourse, 'cake')}
+          onPress={() => goToGames('cake')}
         >
-          <Text style={styles.cakeLabel}>
-            {loading ? 'Loading…' : (cakeCourse?.course_title ?? 'Start Cake')}
-          </Text>
-          <View style={styles.cardImageRow}>
-            {loading
-              ? <ActivityIndicator color={colors.brandDark} />
-              : <Image source={IMG.cake} style={styles.cardImg} resizeMode="contain" />
-            }
-          </View>
+          {loading ? (
+            <ActivityIndicator color={colors.brandDark} style={{ marginTop: 70 }} />
+          ) : (
+            <>
+              <Text style={styles.cakeLabel}>
+                {cakeCourse?.name ?? cakeCourse?.course_title ?? cakeCourse?.path_name ?? 'Cake'}
+              </Text>
+              {cakeCourse?.total_games != null && (
+                <Text style={styles.cardProgress}>
+                  {cakeCourse.completed_games ?? 0} / {cakeCourse.total_games} games completed
+                </Text>
+              )}
+              <View style={styles.cardImageRow}>
+                <Image source={IMG.cake} style={styles.cardImg} resizeMode="contain" />
+              </View>
+            </>
+          )}
         </TouchableOpacity>
 
         {/* Start Pie Path Card */}
         <TouchableOpacity
           style={styles.pieCard}
           activeOpacity={0.88}
-          onPress={() => goToGames(pieCourse, 'pie')}
+          onPress={() => goToGames('pie')}
         >
-          <Text style={styles.pieLabel}>
-            {loading ? 'Loading…' : (pieCourse?.course_title ?? 'Start Pie Path')}
-          </Text>
-          <View style={styles.cardImageRow}>
-            {loading
-              ? <ActivityIndicator color="#fff" />
-              : <Image source={IMG.pie} style={styles.cardImg} resizeMode="contain" />
-            }
-          </View>
+          {loading ? (
+            <ActivityIndicator color="#fff" style={{ marginTop: 70 }} />
+          ) : (
+            <>
+              <Text style={styles.pieLabel}>
+                {pieCourse?.name ?? pieCourse?.course_title ?? pieCourse?.path_name ?? 'Pie'}
+              </Text>
+              {pieCourse?.total_games != null && (
+                <Text style={styles.cardProgressPie}>
+                  {pieCourse.completed_games ?? 0} / {pieCourse.total_games} games completed
+                </Text>
+              )}
+              <View style={styles.cardImageRow}>
+                <Image source={IMG.pie} style={styles.cardImg} resizeMode="contain" />
+              </View>
+            </>
+          )}
         </TouchableOpacity>
 
         {/* Achievements Section */}
@@ -308,8 +339,22 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: colors.text,
     textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: 2,
     fontFamily: 'serif',
+  },
+  cardProgress: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.textMuted,
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  cardProgressPie: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: 'rgba(255,255,255,0.7)',
+    textAlign: 'center',
+    marginBottom: 6,
   },
   cardImageRow: {
     flex: 1,
