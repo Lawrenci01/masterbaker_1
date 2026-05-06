@@ -6,7 +6,9 @@ import {
   PlayfairDisplay_700Bold_Italic,
   PlayfairDisplay_800ExtraBold_Italic,
 } from '@expo-google-fonts/playfair-display';
-import { View, ActivityIndicator } from 'react-native';
+import { View, ActivityIndicator, Alert } from 'react-native';
+import { useEffect } from 'react';
+import * as Updates from 'expo-updates';
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -14,6 +16,31 @@ export default function RootLayout() {
     PlayfairDisplay_700Bold_Italic,
     PlayfairDisplay_800ExtraBold_Italic,
   });
+
+  useEffect(() => {
+    async function onFetchUpdateAsync() {
+      try {
+        const update = await Updates.checkForUpdateAsync();
+        if (update.isAvailable) {
+          await Updates.fetchUpdateAsync();
+          Alert.alert(
+            'Update Available',
+            'A new version of MasterBaker is ready. Restart now to apply the changes?',
+            [
+              { text: 'Later', style: 'cancel' },
+              { text: 'Restart', onPress: () => Updates.reloadAsync() },
+            ]
+          );
+        }
+      } catch (error) {
+        console.log(`Error checking for updates: ${error}`);
+      }
+    }
+
+    if (!__DEV__) {
+      onFetchUpdateAsync();
+    }
+  }, []);
 
   if (!fontsLoaded) {
     return (

@@ -29,12 +29,11 @@ export const ACHIEVEMENT_ICONS = {
 };
 
 export const getAchievementIcon = (id) => {
-  if (!id) return ACHIEVEMENT_ICONS.default;
-  
-  // Handle lesson complete dynamic IDs
-  if (id.startsWith('lesson_complete')) {
+  if (id === null || id === undefined || id === '') return ACHIEVEMENT_ICONS.default;
+  // badge_id from the server is a number — coerce so startsWith / lookup work
+  const key = String(id);
+  if (key.startsWith('lesson_complete')) {
     return ACHIEVEMENT_ICONS.lesson_complete;
   }
-
-  return ACHIEVEMENT_ICONS[id] || ACHIEVEMENT_ICONS.default;
+  return ACHIEVEMENT_ICONS[key] || ACHIEVEMENT_ICONS.default;
 };

@@ -4,7 +4,7 @@
     "slug": "master-baker",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/baker.png",
+    "icon": "./assets/images/icon-square.png",
     "scheme": "masterbaker",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -15,9 +15,9 @@
       "package": "com.masterbaker.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/baker.png",
-        "backgroundImage": "./assets/images/baker.png",
-        "monochromeImage": "./assets/images/baker.png"
+        "foregroundImage": "./assets/images/icon-square.png",
+        "backgroundImage": "./assets/images/icon-square.png",
+        "monochromeImage": "./assets/images/icon-square.png"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
@@ -27,7 +27,7 @@
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/baker.png"
+      "favicon": "./assets/images/icon-square.png"
     },
     "plugins": [
       "expo-router",
@@ -40,7 +40,7 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/baker.png",
+          "image": "./assets/images/icon-square.png",
           "imageWidth": 200,
           "resizeMode": "contain",
           "backgroundColor": "#ffffff",
@@ -50,7 +50,8 @@
         }
       ],
       "expo-video",
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,
@@ -61,6 +62,13 @@
       "eas": {
         "projectId": "48086f9d-ad91-4417-ad8c-2ea94cdd3dbe"
       }
-    }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/48086f9d-ad91-4417-ad8c-2ea94cdd3dbe"
+    },
+    "owner": "lawrenci01"
   }
 }

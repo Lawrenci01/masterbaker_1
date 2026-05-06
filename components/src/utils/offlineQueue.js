@@ -153,14 +153,17 @@ export const flushCoinQueue = async (uid) => {
 
 /**
  * Queue an achievement unlock that failed while offline.
+ * entry shape: { id, title, desc } or legacy string (just the id)
  */
-export const queueAchievementUnlock = async (uid, achievementId) => {
+export const queueAchievementUnlock = async (uid, achievementId, title, desc) => {
   if (!uid || !achievementId) return;
   const key   = ACH_QUEUE_KEY(uid);
   const raw   = await AsyncStorage.getItem(key);
   const queue = raw ? JSON.parse(raw) : [];
-  if (!queue.includes(achievementId)) {
-    queue.push(achievementId);
+  const entry = { id: achievementId, title: title ?? null, desc: desc ?? null };
+  const alreadyQueued = queue.some((q) => (typeof q === 'string' ? q : q.id) === achievementId);
+  if (!alreadyQueued) {
+    queue.push(entry);
     await AsyncStorage.setItem(key, JSON.stringify(queue));
   }
 };
@@ -178,12 +181,16 @@ export const flushAchievementQueue = async (uid) => {
   if (!queue.length) return;
 
   const remaining = [];
-  for (const achId of queue) {
+  for (const entry of queue) {
+    // Support both legacy string format and new object format
+    const achId = typeof entry === 'string' ? entry : entry.id;
+    const title = typeof entry === 'string' ? null : entry.title;
+    const desc  = typeof entry === 'string' ? null : entry.desc;
     try {
-      await achievementsApi.unlock(achId, uid);
+      await achievementsApi.unlock(achId, uid, title, desc);
     } catch (err) {
       if (isNetworkError(err)) {
-        remaining.push(achId);
+        remaining.push(entry);
       }
       // Drop on 4xx/5xx to avoid blocking queue
     }

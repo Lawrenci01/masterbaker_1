@@ -536,13 +536,13 @@ export default function SequentialBakingScreen() {
             return AsyncStorage.setItem(key, JSON.stringify(existing));
           })
           .catch(() => {});
-        achievementsApi.unlock(ach.id, uid).catch((err) => {
+        achievementsApi.unlock(ach.id, uid, ach?.title, ach?.desc).catch((err) => {
           const isNetwork =
             err instanceof TypeError ||
             err?.message === 'Network request failed' ||
             err?.message === 'Failed to fetch';
           if (isNetwork) {
-            queueAchievementUnlock(uid, ach.id);
+            queueAchievementUnlock(uid, ach.id, ach?.title, ach?.desc);
           }
         });
         setAchievementPopup(ach);

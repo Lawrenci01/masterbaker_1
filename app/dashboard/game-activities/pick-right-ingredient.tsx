@@ -740,13 +740,13 @@ export default function PickRightIngredientScreen() {
           })
           .catch(() => {});
         const achId = ach.id || `achievement_pick_right_ingredient_${levelData.id}`;
-        achievementsApi.unlock(achId, uid).catch((err) => {
+        achievementsApi.unlock(achId, uid, ach?.title, ach?.desc).catch((err) => {
           const isNetwork =
             err instanceof TypeError ||
             err?.message === 'Network request failed' ||
             err?.message === 'Failed to fetch';
           if (isNetwork) {
-            queueAchievementUnlock(uid, achId);
+            queueAchievementUnlock(uid, achId, ach?.title, ach?.desc);
           }
         });
         setAchievementPopup(ach);

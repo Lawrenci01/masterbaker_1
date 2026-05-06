@@ -83,25 +83,34 @@ export default function ProfileScreen() {
         AsyncStorage.getItem(achKey(uid)),
       ]).then(([apiRes, localStored]) => {
         const apiList = apiRes.status === 'fulfilled'
-          ? (Array.isArray(apiRes.value) 
-              ? apiRes.value 
-              : (apiRes.value?.achievements ?? apiRes.value?.data ?? apiRes.value?.student_achievements ?? []))
+          ? (Array.isArray(apiRes.value)
+              ? apiRes.value
+              : (apiRes.value?.badges ?? apiRes.value?.achievements ?? apiRes.value?.data ?? apiRes.value?.student_achievements ?? []))
           : [];
-        const localList = localStored.status === 'fulfilled' && localStored.value
+        const rawLocal = localStored.status === 'fulfilled' && localStored.value
           ? JSON.parse(localStored.value)
           : [];
+
+        // Strip out stale numeric badge IDs (old auto-awarded "Perfect Score", "First Win" etc.)
+        // Real game achievements always have string slug IDs.
+        const localList = rawLocal.filter((m) => {
+          const id = m.id ?? m.name ?? m.badge_id;
+          return id !== undefined && id !== null && isNaN(Number(String(id)));
+        });
 
         // Local list is source of truth for counts; API fills in any server-only ones.
         const merged = [...localList];
         for (const a of apiList) {
-          const aid = a.id ?? a.achievement_id ?? a.slug;
-          if (aid && !merged.find((m) => (m.id ?? m.achievement_id) === aid)) {
+          const aid = a.id ?? a.name ?? a.slug ?? a.achievement_id;
+          if (aid !== undefined && aid !== null && !merged.find((m) =>
+            (m.id ?? m.name) === aid
+          )) {
             merged.push({ ...a, id: aid, count: a.count ?? 1 });
           }
         }
-        
-        // Cache the merged result so it's available offline/on next focus
-        if (uid && merged.length > localList.length) {
+
+        // Persist cleaned list back (removes old numeric entries permanently)
+        if (uid && merged.length !== rawLocal.length) {
           AsyncStorage.setItem(achKey(uid), JSON.stringify(merged)).catch(() => {});
         }
         
