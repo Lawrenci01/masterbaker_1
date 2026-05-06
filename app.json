@@ -1,0 +1,65 @@
+{
+  "expo": {
+    "name": "MasterBaker",
+    "slug": "master-baker",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/baker.png",
+    "scheme": "masterbaker",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.masterbaker.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/images/baker.png",
+        "backgroundImage": "./assets/images/baker.png",
+        "monochromeImage": "./assets/images/baker.png"
+      },
+      "edgeToEdgeEnabled": true,
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "web": {
+      "output": "static",
+      "favicon": "./assets/images/baker.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow MasterBaker to access your photos to set a profile picture."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/baker.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff",
+          "dark": {
+            "backgroundColor": "#000000"
+          }
+        }
+      ],
+      "expo-video"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "48086f9d-ad91-4417-ad8c-2ea94cdd3dbe"
+      }
+    }
+  }
+}

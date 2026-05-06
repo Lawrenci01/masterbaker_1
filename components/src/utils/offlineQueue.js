@@ -1,0 +1,154 @@
+// @ts-nocheck
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { studentApi } from '../api/student';
+import { syncApi } from '../api/sync';
+
+const GAME_QUEUE_KEY = (uid) => `offlineQueue_game_${uid}`;
+const COIN_QUEUE_KEY = (uid) => `offlineQueue_coins_${uid}`;
+
+const GAME_TYPE_ID = {
+  pick_right_ingredient: 1,
+  sequential_baking:     2,
+  spot_difference:       3,
+};
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+const isNetworkError = (err) =>
+  err instanceof TypeError ||
+  err?.message === 'Network request failed' ||
+  err?.message === 'Failed to fetch';
+
+const uid4 = () =>
+  'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+
+// ─── Game result queue ────────────────────────────────────────────────────────
+
+/**
+ * Try to submit a game result. If the device is offline, save to the local
+ * queue so it syncs on the next app start.
+ *
+ * payload shape (same as studentApi.submitGameResult):
+ *   { game_type, path, level, score, total, is_perfect, points_earned, is_time_attack }
+ */
+export const submitOrQueueGame = async (uid, payload) => {
+  try {
+    await studentApi.submitGameResult(payload);
+  } catch (err) {
+    if (isNetworkError(err) && uid) {
+      const key   = GAME_QUEUE_KEY(uid);
+      const raw   = await AsyncStorage.getItem(key);
+      const queue = raw ? JSON.parse(raw) : [];
+      queue.push({
+        ...payload,
+        queued_at:      new Date().toISOString(),
+        client_ref_id:  uid4(),
+      });
+      await AsyncStorage.setItem(key, JSON.stringify(queue));
+    }
+    // Server-side errors (4xx / 5xx) are dropped — don't re-queue indefinitely
+  }
+};
+
+/**
+ * Flush queued game results. Called on app startup and after sync.
+ * Uses /api/sync/game-progress for bulk submission when possible;
+ * falls back to individual submitGameResult calls.
+ */
+export const flushGameQueue = async (uid) => {
+  if (!uid) return;
+  const key = GAME_QUEUE_KEY(uid);
+  const raw = await AsyncStorage.getItem(key);
+  if (!raw) return;
+
+  const queue = JSON.parse(raw);
+  if (!queue.length) return;
+
+  // Build sync-format entries for items that have a game_type_id mapping
+  const syncEntries = queue
+    .filter((e) => GAME_TYPE_ID[e.game_type])
+    .map((e) => ({
+      game_type_id:  GAME_TYPE_ID[e.game_type],
+      score:         e.score         ?? 0,
+      total_items:   e.total         ?? 0,
+      points_earned: e.points_earned ?? 0,
+      played_at:     e.queued_at,
+      client_ref_id: e.client_ref_id,
+    }));
+
+  // Items without a mapping fall back to the original endpoint
+  const fallbackItems = queue.filter((e) => !GAME_TYPE_ID[e.game_type]);
+
+  try {
+    if (syncEntries.length > 0) {
+      await syncApi.pushGameProgress(syncEntries);
+    }
+    for (const item of fallbackItems) {
+      const { queued_at, client_ref_id, ...payload } = item;
+      await studentApi.submitGameResult(payload);
+    }
+    // All flushed — clear the queue
+    await AsyncStorage.removeItem(key);
+  } catch (err) {
+    if (!isNetworkError(err)) {
+      // Server error on individual items: clear queue anyway (avoid re-queuing forever)
+      await AsyncStorage.removeItem(key);
+    }
+    // If still offline, leave the queue intact for next attempt
+  }
+};
+
+// ─── Coin / points queue ──────────────────────────────────────────────────────
+
+/**
+ * Queue a coin/points entry that couldn't be synced while offline.
+ * Used for lesson completions or manual coin awards.
+ *
+ *   { amount, reason }
+ */
+export const queueCoinEntry = async (uid, amount, reason = '') => {
+  if (!uid) return;
+  const key   = COIN_QUEUE_KEY(uid);
+  const raw   = await AsyncStorage.getItem(key);
+  const queue = raw ? JSON.parse(raw) : [];
+  queue.push({
+    amount,
+    reason,
+    logged_at:     new Date().toISOString(),
+    client_ref_id: uid4(),
+  });
+  await AsyncStorage.setItem(key, JSON.stringify(queue));
+};
+
+/**
+ * Flush queued coin entries via /api/sync/coins.
+ */
+export const flushCoinQueue = async (uid) => {
+  if (!uid) return;
+  const key = COIN_QUEUE_KEY(uid);
+  const raw = await AsyncStorage.getItem(key);
+  if (!raw) return;
+
+  const queue = JSON.parse(raw);
+  if (!queue.length) return;
+
+  try {
+    await syncApi.pushCoins(queue);
+    await AsyncStorage.removeItem(key);
+  } catch (err) {
+    if (!isNetworkError(err)) {
+      await AsyncStorage.removeItem(key);
+    }
+  }
+};
+
+/**
+ * Flush all offline queues (games + coins).
+ */
+export const flushAllQueues = async (uid) => {
+  if (!uid) return;
+  await Promise.allSettled([flushGameQueue(uid), flushCoinQueue(uid)]);
+};
