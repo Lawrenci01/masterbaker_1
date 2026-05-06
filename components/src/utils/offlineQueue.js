@@ -74,6 +74,8 @@ export const flushGameQueue = async (uid) => {
     .filter((e) => GAME_TYPE_ID[e.game_type])
     .map((e) => ({
       game_type_id:  GAME_TYPE_ID[e.game_type],
+      path:          e.path,
+      level:         e.level,
       score:         e.score         ?? 0,
       total_items:   e.total         ?? 0,
       points_earned: e.points_earned ?? 0,

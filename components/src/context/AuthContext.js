@@ -1,6 +1,7 @@
 // @ts-nocheck
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
+import { flushAllQueues } from '../utils/offlineQueue';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authApi } from '../api/auth';
 import { gamificationApi, progressApi, achievementsApi } from '../api/progress';
@@ -28,17 +29,25 @@ export function AuthProvider({ children }) {
   const [gameProgress, setGameProgress] = useState({});
   const [profileImage, setProfileImage] = useState(null);
 
+  // Always-current user ref so the flush interval never captures a stale uid
+  const userRef = useRef(null);
+  useEffect(() => { userRef.current = user; }, [user]);
+
   // Fetch fresh user data from server, update cache and profile image
   const fetchUser = async (uid) => {
     try {
       const res  = await usersApi.getMe();
-      const fresh = res?.data ?? res?.user ?? res;
+      // /api/student/profile returns { user: {...}, points: { total: N }, ... }
+      // Fallback covers other shapes like { data: {...} } or a flat user object
+      const fresh = res?.user ?? res?.data ?? res;
       if (!fresh || !getUserId(fresh)) return;
       setUser(fresh);
       await AsyncStorage.setItem(USER_KEY, JSON.stringify(fresh));
 
-      // Extract points from user profile if available
-      const serverPoints = fresh.points ?? fresh.total_points ?? fresh.score ?? fresh.coins ?? null;
+      // Extract points — check the profile envelope first, then the user object
+      const serverPoints =
+        res?.points?.total ??
+        fresh.points ?? fresh.total_points ?? fresh.score ?? fresh.coins ?? null;
       if (serverPoints !== null && uid) {
         await saveCoins(Number(serverPoints), uid);
       }
@@ -195,6 +204,15 @@ export function AuthProvider({ children }) {
         setLoading(false);
       }
     })();
+  }, []);
+
+  // Flush offline queues every 30 s while the user is logged in
+  useEffect(() => {
+    const id = setInterval(() => {
+      const uid = getUserId(userRef.current);
+      if (uid) flushAllQueues(uid).catch(() => {});
+    }, 30_000);
+    return () => clearInterval(id);
   }, []);
 
   const login = async (email, password) => {

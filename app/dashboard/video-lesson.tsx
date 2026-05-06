@@ -37,13 +37,13 @@ const LESSON_DATA = {
   },
   pie: {
     title: 'Decorative Pie Crust (Pie Path)',
-    source: 'https://res.cloudinary.com/duk8noiyl/video/upload/q_auto/f_auto/v1777996888/Decorative_Pie_Crust_Final_1_1_plbtwi.mp4',
+    source: 'https://res.cloudinary.com/duk8noiyl/video/upload/q_auto/f_auto/v1778055271/Decorative_Pie_Crust_Final_4_l8ul2i.mp4',
     checkpoints: [
-      { id: 'pie_cp1', timestamp: 37, orderIndex: 1, type: 'fill_blank', title: 'Essential Skill', question: "What essential skill is discussed in this lesson?", answer: 'Decorating and presenting pastry products' },
-      { id: 'pie_cp2', timestamp: 58, orderIndex: 2, type: 'true_false', title: 'Aesthetics', question: 'Decorative pie crusts help make products more attractive and increase customer satisfaction.', answer: 'true' },
-      { id: 'pie_cp3', timestamp: 78, orderIndex: 3, type: 'fill_blank', title: 'Tools & Materials', question: 'Name one tool or material needed before making a decorative pie crust.', answer: 'pie plate' }, // Accepts pie plate, silicone baking mat, etc. simplified for check
-      { id: 'pie_cp4', timestamp: 109, orderIndex: 4, type: 'multiple_choice', title: 'Fluted Edge Technique', question: 'In the fluted edge technique, what pattern is created on the crust?', choices: ['Straight line', 'Wavelike pattern', 'Spiral pattern', 'Checker pattern'], answer: 'Wavelike pattern' },
-      { id: 'pie_cp5', timestamp: 179, orderIndex: 5, type: 'fill_blank', title: 'Pastry Cutouts', question: 'What designs can be made using pastry cutouts?', answer: 'leaves' }, // Accepts leaves, flowers, shapes
+      { id: 'pie_cp1', timestamp: 37, orderIndex: 1, type: 'fill_blank', title: 'Identification', question: "What essential skill is discussed in this lesson?", answer: 'Decorating and presenting pastry products' },
+      { id: 'pie_cp2', timestamp: 61, orderIndex: 2, type: 'true_false', title: 'True or False', question: 'Decorative pie crusts help make products more attractive and increase customer satisfaction.', answer: 'true' },
+      { id: 'pie_cp3', timestamp: 78, orderIndex: 3, type: 'fill_blank', title: 'Identification', question: 'Name one tool or material needed before making a decorative pie crust.', answer: 'pie plate' }, 
+      { id: 'pie_cp4', timestamp: 111, orderIndex: 4, type: 'multiple_choice', title: 'Multiple Choice', question: 'In the fluted edge technique, what pattern is created on the crust?', choices: ['Straight Line', 'Wavelike pattern', 'Spiral Pattern', 'Checker Pattern'], answer: 'Wavelike pattern' },
+      { id: 'pie_cp5', timestamp: 181, orderIndex: 5, type: 'fill_blank', title: 'Identification', question: 'What design can be made using pastry cutouts?', answer: 'leaves' },
     ]
   }
 };
@@ -79,7 +79,7 @@ const formatTime = (secs) => {
 
 // ─── Question Components ──────────────────────────────────────────────────────
 
-function MultipleChoice({ checkpoint, onAnswer }) {
+function MultipleChoice({ checkpoint, onAnswer, feedback }) {
   const [selected, setSelected] = useState(null);
   const choices = checkpoint.choices ?? [];
 
@@ -89,12 +89,22 @@ function MultipleChoice({ checkpoint, onAnswer }) {
     setTimeout(() => onAnswer(typeof choice === 'object' ? choice.text : choice), 350);
   };
 
+  const getChoiceStyle = (choice, i) => {
+    const text = choice?.text ?? choice;
+    const isCorrectChoice = String(text).trim().toLowerCase() === String(checkpoint.answer).trim().toLowerCase();
+    if (feedback) {
+      if (isCorrectChoice) return styles.choiceCorrect;
+      if (selected === i && !feedback.isCorrect) return styles.choiceWrong;
+    }
+    return selected === i ? styles.choiceSelected : {};
+  };
+
   return (
     <View style={styles.choiceGrid}>
       {choices.map((c, i) => (
         <TouchableOpacity
           key={i}
-          style={[styles.choiceBtn, selected === i && styles.choiceSelected]}
+          style={[styles.choiceBtn, getChoiceStyle(c, i)]}
           onPress={() => handle(c, i)}
           disabled={selected !== null}
         >
@@ -105,7 +115,25 @@ function MultipleChoice({ checkpoint, onAnswer }) {
   );
 }
 
-function TrueFalse({ onAnswer }) {
+function FeedbackBanner({ feedback }) {
+  if (!feedback) return null;
+  return (
+    <View style={[styles.feedbackBanner, feedback.isCorrect ? styles.feedbackCorrect : styles.feedbackIncorrect]}>
+      <Ionicons
+        name={feedback.isCorrect ? 'checkmark-circle' : 'close-circle'}
+        size={20}
+        color={feedback.isCorrect ? '#2D7A4F' : '#C0392B'}
+      />
+      <Text style={[styles.feedbackText, { color: feedback.isCorrect ? '#2D7A4F' : '#C0392B' }]}>
+        {feedback.isCorrect
+          ? 'Correct!'
+          : `Incorrect — Correct answer: ${feedback.correctAnswer}`}
+      </Text>
+    </View>
+  );
+}
+
+function TrueFalse({ checkpoint, onAnswer, feedback }) {
   const [selected, setSelected] = useState(null);
 
   const handle = (val) => {
@@ -114,12 +142,21 @@ function TrueFalse({ onAnswer }) {
     setTimeout(() => onAnswer(val ? 'true' : 'false'), 350);
   };
 
+  const getBtnStyle = (val) => {
+    const isCorrectChoice = String(val) === String(checkpoint.answer).trim().toLowerCase();
+    if (feedback) {
+      if (isCorrectChoice) return styles.choiceCorrect;
+      if (selected === val && !feedback.isCorrect) return styles.choiceWrong;
+    }
+    return selected === val ? styles.choiceSelected : {};
+  };
+
   return (
     <View style={styles.tfRow}>
       {[true, false].map((val) => (
         <TouchableOpacity
           key={String(val)}
-          style={[styles.tfBtn, selected === val && styles.choiceSelected]}
+          style={[styles.tfBtn, getBtnStyle(val)]}
           onPress={() => handle(val)}
           disabled={selected !== null}
         >
@@ -130,7 +167,7 @@ function TrueFalse({ onAnswer }) {
   );
 }
 
-function FillBlank({ onAnswer }) {
+function FillBlank({ onAnswer, feedback }) {
   const [text,      setText]      = useState('');
   const [submitted, setSubmitted] = useState(false);
 
@@ -140,10 +177,14 @@ function FillBlank({ onAnswer }) {
     setTimeout(() => onAnswer(text.trim()), 350);
   };
 
+  const borderColor = feedback
+    ? (feedback.isCorrect ? '#2D7A4F' : '#C0392B')
+    : submitted ? colors.brand : '#E9D7C3';
+
   return (
     <View>
       <TextInput
-        style={[styles.fillInput, submitted && { borderColor: colors.brand }]}
+        style={[styles.fillInput, { borderColor }]}
         value={text}
         onChangeText={setText}
         placeholder="Type your answer…"
@@ -246,6 +287,7 @@ export default function VideoLessonScreen() {
   const [score,       setScore]       = useState(0);
   const [showResult,  setShowResult]  = useState(false);
   const [error,       setError]       = useState(null);
+  const [feedback,    setFeedback]    = useState(null);
 
   const scoreRef    = useRef(0);
   const shownRef    = useRef(new Set());
@@ -322,17 +364,6 @@ export default function VideoLessonScreen() {
     return () => clearInterval(interval);
   }, [isPlaying, activeCpIdx, showResult, player]);
 
-  const handlePlayPause = () => {
-    if (isPlaying) {
-      player.pause();
-    } else {
-      if (player.status === 'finished') {
-        player.seekBy(-(player.currentTime ?? 0));
-      }
-      player.play();
-    }
-  };
-
   const handleAnswer = (answerVal) => {
     const cp = CHECKPOINTS[activeCpIdx];
     if (!cp) return;
@@ -343,11 +374,13 @@ export default function VideoLessonScreen() {
       setScore(scoreRef.current);
     }
     setAnsweredIds(prev => [...prev, cp.id]);
+    setFeedback({ isCorrect, correctAnswer: cp.answer });
 
     setTimeout(() => {
+      setFeedback(null);
       setActiveCpIdx(null);
       player.play();
-    }, 800);
+    }, 2000);
   };
 
   const finishLesson = () => {
@@ -392,7 +425,7 @@ export default function VideoLessonScreen() {
   };
 
   const renderQuestion = (cp) => {
-    const props = { checkpoint: cp, onAnswer: handleAnswer };
+    const props = { checkpoint: cp, onAnswer: handleAnswer, feedback };
     switch (cp.type) {
       case 'multiple_choice': return <MultipleChoice key={cp.id} {...props} />;
       case 'true_false':      return <TrueFalse      key={cp.id} {...props} />;
@@ -435,18 +468,11 @@ export default function VideoLessonScreen() {
       <View style={{ flex: 1 }}>
         {/* ── Video Player ─────────────────────────────────────── */}
         <View style={styles.videoArea}>
-          <TouchableOpacity
-            style={styles.videoContainer}
-            activeOpacity={1}
-            onPress={activeCp === null ? handlePlayPause : undefined}
-            disabled={activeCp !== null}
-          >
+          <View style={styles.videoContainer}>
             <VideoView
               player={player}
               style={styles.videoWrapper}
-              fullscreenOptions={{
-                enabled: false
-              }}
+              fullscreenOptions={{ enabled: false }}
               allowsPictureInPicture={false}
               contentFit="contain"
               nativeControls={false}
@@ -461,16 +487,7 @@ export default function VideoLessonScreen() {
                 </TouchableOpacity>
               </View>
             )}
-
-            {/* Play button overlay — shown when paused and no checkpoint */}
-            {!isPlaying && activeCp === null && !error && (
-              <View style={styles.playOverlay}>
-                <View style={styles.playBtn}>
-                  <Ionicons name="play" size={32} color="#8B5E3C" />
-                </View>
-              </View>
-            )}
-          </TouchableOpacity>
+          </View>
 
           {/* Title + time progress */}
           <View style={styles.videoMeta}>
@@ -500,30 +517,28 @@ export default function VideoLessonScreen() {
           {activeCp ? (
             <View style={styles.checkpointSection}>
               <View style={styles.checkpointCard}>
-                <Text style={styles.checkpointHeader}>
-                  Checkpoint #{activeCp.orderIndex} — {activeCp.title}
+                <Text style={styles.checkpointBadge}>
+                  Checkpoint {activeCp.orderIndex} of {CHECKPOINTS.length}
                 </Text>
+                <Text style={styles.checkpointTitle}>{activeCp.title}</Text>
                 <Text style={styles.checkpointQuestion}>{activeCp.question}</Text>
               </View>
               <View style={styles.answerSection}>
                 {renderQuestion(activeCp)}
               </View>
+              <FeedbackBanner feedback={feedback} />
             </View>
           ) : (
             <View style={styles.waitingArea}>
               <View style={styles.waitingCard}>
                 <Ionicons
-                  name={isPlaying ? 'play-circle-outline' : 'pause-circle-outline'}
-                  size={48}
+                  name="play-circle-outline"
+                  size={56}
                   color="#D2B48C"
                 />
-                <Text style={styles.waitingTitle}>
-                  {isPlaying ? 'Watch carefully!' : 'Tap the video to start'}
-                </Text>
+                <Text style={styles.waitingTitle}>Watch carefully!</Text>
                 <Text style={styles.waitingText}>
-                  {isPlaying
-                    ? 'Questions will appear here when checkpoints are reached'
-                    : 'Questions will pop up as you watch the lesson'}
+                  Questions will appear here at each checkpoint. Answer them to earn points.
                 </Text>
               </View>
             </View>
@@ -557,96 +572,95 @@ const styles = StyleSheet.create({
   brandTitle: { fontSize: 22, fontWeight: '800', color: '#8B5E3C', fontStyle: 'italic' },
 
   // ── Video ─────────────────────────────────────────────────
-  videoArea:      { paddingHorizontal: 20, paddingTop: 4 },
+  videoArea:      { 
+    paddingTop: 16, 
+    paddingHorizontal: 12,
+  },
   videoContainer: {
-    width: '100%', height: 200,
+    width: '100%', 
+    aspectRatio: 16 / 9,
     backgroundColor: '#000',
-    borderRadius: 16, overflow: 'hidden',
     position: 'relative',
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#E9D7C3',
+    overflow: 'hidden',
+    // Shadow for iOS
+    shadowColor: '#8B5E3C',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    // Elevation for Android
+    elevation: 6,
   },
   videoWrapper: { width: '100%', height: '100%' },
-  playOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    justifyContent: 'center', alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.25)',
-  },
-  playBtn: {
-    width: 72, height: 72, borderRadius: 36,
-    backgroundColor: 'rgba(255,255,255,0.92)',
-    justifyContent: 'center', alignItems: 'center',
-  },
 
   errorOverlay: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(0,0,0,0.8)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
+    justifyContent: 'center', alignItems: 'center', padding: 20,
   },
   errorText: {
-    color: '#FFF',
-    fontSize: 14,
-    textAlign: 'center',
-    marginTop: 10,
-    marginBottom: 20,
-    fontWeight: '600',
+    color: '#FFF', fontSize: 14, textAlign: 'center',
+    marginTop: 10, marginBottom: 20, fontWeight: '600',
   },
   retryBtnSmall: {
     backgroundColor: colors.brand,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: radius.full,
+    paddingHorizontal: 20, paddingVertical: 10, borderRadius: radius.full,
   },
-  retryTextSmall: {
-    color: '#FFF',
-    fontWeight: '800',
-    fontSize: 13,
-  },
+  retryTextSmall: { color: '#FFF', fontWeight: '800', fontSize: 13 },
 
-  videoMeta:               { alignItems: 'center', marginTop: 8 },
-  lessonTitleText:         { fontSize: 17, fontWeight: '800', color: '#8B5E3C', textAlign: 'center', marginBottom: 8 },
-  timeProgressBarContainer:{ width: '100%', alignItems: 'center', gap: 4 },
+  videoMeta: {
+    alignItems: 'center', marginTop: 10,
+    paddingHorizontal: 20, paddingBottom: 6,
+  },
+  lessonTitleText:          { fontSize: 16, fontWeight: '800', color: '#8B5E3C', textAlign: 'center', marginBottom: 6 },
+  timeProgressBarContainer: { width: '100%', alignItems: 'center', gap: 4 },
   timeProgressTrack: {
-    width: '100%', height: 8,
+    width: '100%', height: 7,
     backgroundColor: '#FFF', borderRadius: 4,
     borderWidth: 1, borderColor: '#E9D7C3', overflow: 'hidden',
   },
   timeProgressFill: { height: '100%', backgroundColor: '#8B5E3C' },
-  timeLabel:        { fontSize: 12, color: '#8B5E3C', fontWeight: '600' },
+  timeLabel:        { fontSize: 11, color: '#A67C52', fontWeight: '600' },
 
   // ── Content ───────────────────────────────────────────────
-  scrollArea:   { flex: 1, marginTop: 10 },
-  scrollContent:{ paddingHorizontal: 20, paddingBottom: 24, flexGrow: 1 },
+  scrollArea:    { flex: 1, marginTop: 8 },
+  scrollContent: { paddingHorizontal: 16, paddingBottom: 16, flexGrow: 1 },
 
-  checkpointSection: { gap: 16 },
+  checkpointSection: { gap: 14 },
   checkpointCard: {
-    backgroundColor: '#FFF', borderRadius: 12,
+    backgroundColor: '#FFF', borderRadius: 14,
     borderWidth: 1.5, borderColor: '#E9D7C3',
-    padding: 16, alignItems: 'center',
+    paddingHorizontal: 20, paddingVertical: 18, alignItems: 'center',
     shadowColor: '#8B5E3C', shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1, shadowRadius: 4, elevation: 3,
   },
-  checkpointHeader:  { fontSize: 13, fontWeight: '800', color: '#A67C52', marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 },
-  checkpointQuestion:{ fontSize: 16, fontWeight: '600', color: '#8B5E3C', textAlign: 'center', lineHeight: 23 },
+  checkpointBadge: {
+    fontSize: 11, fontWeight: '800', color: '#A67C52',
+    textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 4,
+  },
+  checkpointTitle:   { fontSize: 13, fontWeight: '700', color: '#C4A882', marginBottom: 10 },
+  checkpointQuestion:{ fontSize: 17, fontWeight: '700', color: '#5C3D1E', textAlign: 'center', lineHeight: 25 },
   answerSection:     { width: '100%' },
 
-  waitingArea: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  waitingArea: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 4 },
   waitingCard: {
-    width: '100%', backgroundColor: '#FFF', borderRadius: 16,
+    width: '100%', backgroundColor: '#FFF', borderRadius: 20,
     borderWidth: 1.5, borderColor: '#E9D7C3',
-    paddingVertical: 36, paddingHorizontal: 24,
-    alignItems: 'center', gap: 10,
+    paddingVertical: 44, paddingHorizontal: 28,
+    alignItems: 'center', gap: 12,
     shadowColor: '#8B5E3C', shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06, shadowRadius: 6, elevation: 2,
+    shadowOpacity: 0.06, shadowRadius: 8, elevation: 2,
   },
-  waitingTitle: { fontSize: 16, fontWeight: '800', color: '#C4A882' },
-  waitingText:  { fontSize: 13, color: '#D2B48C', fontWeight: '500', textAlign: 'center', lineHeight: 20 },
+  waitingTitle: { fontSize: 18, fontWeight: '800', color: '#C4A882' },
+  waitingText:  { fontSize: 14, color: '#D2B48C', fontWeight: '500', textAlign: 'center', lineHeight: 22 },
 
   // ── Bottom progress ───────────────────────────────────────
   bottomProgressArea: {
-    paddingHorizontal: 40, paddingVertical: 16,
+    paddingHorizontal: 32, paddingVertical: 12,
     borderTopWidth: 1, borderTopColor: '#E9D7C3',
-    backgroundColor: '#FDF7F0', gap: 6, alignItems: 'center',
+    backgroundColor: '#FDF7F0', gap: 5, alignItems: 'center',
   },
   overallProgressTrack: {
     width: '100%', height: 10,
@@ -656,35 +670,47 @@ const styles = StyleSheet.create({
   overallProgressFill: { height: '100%', backgroundColor: '#8B5E3C' },
   progressLabel: { fontSize: 12, color: '#A67C52', fontWeight: '600' },
 
+  // ── Feedback Banner ───────────────────────────────────────
+  feedbackBanner: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    borderRadius: 12, paddingHorizontal: 18, paddingVertical: 16,
+    borderWidth: 1.5,
+  },
+  feedbackCorrect:   { backgroundColor: '#EAFAF1', borderColor: '#2D7A4F' },
+  feedbackIncorrect: { backgroundColor: '#FDEDEC', borderColor: '#C0392B' },
+  feedbackText:      { fontSize: 15, fontWeight: '700', flexShrink: 1 },
+
   // ── Question: Multiple Choice ─────────────────────────────
-  choiceGrid:    { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  choiceGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   choiceBtn: {
-    width: '47%', paddingVertical: 16,
+    width: '47%', paddingVertical: 22, paddingHorizontal: 8,
     borderRadius: radius.lg, borderWidth: 1.5,
     borderColor: '#E9D7C3', backgroundColor: '#FFF', alignItems: 'center',
   },
   choiceSelected: { backgroundColor: '#F5EDE0', borderColor: '#8B5E3C' },
-  choiceText:     { fontSize: 13, fontWeight: '700', color: '#8B5E3C', textAlign: 'center' },
+  choiceCorrect:  { backgroundColor: '#EAFAF1', borderColor: '#2D7A4F' },
+  choiceWrong:    { backgroundColor: '#FDEDEC', borderColor: '#C0392B' },
+  choiceText:     { fontSize: 14, fontWeight: '700', color: '#5C3D1E', textAlign: 'center', lineHeight: 20 },
 
   // ── Question: True/False ──────────────────────────────────
-  tfRow: { flexDirection: 'row', gap: 12 },
+  tfRow: { flexDirection: 'row', gap: 14 },
   tfBtn: {
-    flex: 1, paddingVertical: 18,
+    flex: 1, paddingVertical: 28,
     borderRadius: radius.lg, borderWidth: 1.5,
     borderColor: '#E9D7C3', backgroundColor: '#FFF', alignItems: 'center',
   },
-  tfText: { fontSize: 17, fontWeight: '700', color: '#8B5E3C' },
+  tfText: { fontSize: 20, fontWeight: '800', color: '#5C3D1E' },
 
   // ── Question: Fill Blank ──────────────────────────────────
   fillInput: {
     borderWidth: 1.5, borderColor: '#E9D7C3', borderRadius: radius.md,
-    paddingHorizontal: 16, paddingVertical: 18,
-    fontSize: 16, color: '#8B5E3C', backgroundColor: '#FFF',
-    marginBottom: 10, textAlign: 'center', fontWeight: '700',
-    borderBottomWidth: 3, borderBottomColor: '#8B5E3C',
+    paddingHorizontal: 20, paddingVertical: 22,
+    fontSize: 17, color: '#5C3D1E', backgroundColor: '#FFF',
+    marginBottom: 14, textAlign: 'center', fontWeight: '700',
+    borderBottomWidth: 3,
   },
-  submitBtn:  { backgroundColor: '#8B5E3C', borderRadius: radius.full, paddingVertical: 14, alignItems: 'center' },
-  submitText: { color: '#FFF', fontWeight: '800', fontSize: 15 },
+  submitBtn:  { backgroundColor: '#8B5E3C', borderRadius: radius.full, paddingVertical: 18, alignItems: 'center' },
+  submitText: { color: '#FFF', fontWeight: '800', fontSize: 16 },
 
   // ── Result Screen ─────────────────────────────────────────
   resultWrapper: { flex: 1, justifyContent: 'center', paddingHorizontal: 20 },

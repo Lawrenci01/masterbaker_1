@@ -2,15 +2,15 @@
 import { get, post } from './client';
 
 export const progressApi = {
-  getMyProgress:        ()            => get('/api/progress/me'),
-  updateProgress:       (body)        => post('/api/progress', body),
+  getMyProgress:        ()            => get('/api/student/game-progress'),
+  updateProgress:       (body)        => post('/api/student/game-progress', body),
   getStudentProgress:   (studentId)   => get(`/api/progress/student/${studentId}`),
 };
 
 export const gamificationApi = {
   getProgress:      (studentId)   => get(`/api/gamification/progress/${studentId}`),
   getLeaderboard:   ()            => get('/api/gamification/leaderboard?limit=50'),
-  getPoints:        ()            => get('/api/gamification/points'),
+  getPoints:        ()            => get('/api/student/points'),
   completeLesson:   (body)        => post('/api/gamification/lesson/complete', body),
   submitQuiz:       (body)        => post('/api/gamification/quiz/submit', body),
   submitRubric:     (body)        => post('/api/gamification/rubric/score', body),
@@ -25,5 +25,5 @@ export const badgesApi = {
 export const achievementsApi = {
   getAll:       ()                                    => get('/api/achievements'),
   getMine:      ()                                    => get('/api/student/achievements'),
-  unlock:       (achievementId, studentId)            => post(`/api/achievements/${achievementId}/unlock/${studentId}`, {}),
+  unlock:       (achievementId, studentId)            => post(`/api/student/achievements/${achievementId}/unlock/${studentId}`, {}),
 };
