@@ -272,7 +272,14 @@ export function AuthProvider({ children }) {
 
     try {
       const formData = new FormData();
-      formData.append('avatar', { uri, name: 'avatar.jpg', type: 'image/jpeg' });
+      if (base64) {
+        // Convert in-memory base64 to a blob via data URI — avoids file:// stream issues on Android
+        const localRes = await fetch(`data:image/jpeg;base64,${base64}`);
+        const blob = await localRes.blob();
+        formData.append('avatar', blob, 'avatar.jpg');
+      } else {
+        formData.append('avatar', { uri, name: 'avatar.jpg', type: 'image/jpeg' });
+      }
       const res = await usersApi.uploadAvatar(formData);
       
       const fresh = res?.data ?? res?.user ?? res;

@@ -182,7 +182,13 @@ export default function LeaderboardScreen() {
     const cache     = avatarCacheRef.current;
     const currentId = user?.id ?? user?.user_id ?? user?.student_id;
 
-    const sorted = [...list].sort((a, b) =>
+    const students = list.filter((e) => {
+      const role = (e.role ?? e.user_role ?? e.role_name ?? '').toLowerCase();
+      const pts  = e.total_points ?? e.points ?? e.score ?? 0;
+      return role !== 'teacher' && pts > 0;
+    });
+
+    const sorted = [...students].sort((a, b) =>
       (b.total_points ?? b.points ?? b.score ?? 0) -
       (a.total_points ?? a.points ?? a.score ?? 0)
     );

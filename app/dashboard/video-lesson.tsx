@@ -511,16 +511,21 @@ export default function VideoLessonScreen() {
             </View>
           ) : (
             <View style={styles.waitingArea}>
-              <Ionicons
-                name={isPlaying ? 'play-circle-outline' : 'pause-circle-outline'}
-                size={40}
-                color="#E9D7C3"
-              />
-              <Text style={styles.waitingText}>
-                {isPlaying
-                  ? 'Video is playing… Watch carefully!'
-                  : 'Tap the video to start the lesson'}
-              </Text>
+              <View style={styles.waitingCard}>
+                <Ionicons
+                  name={isPlaying ? 'play-circle-outline' : 'pause-circle-outline'}
+                  size={48}
+                  color="#D2B48C"
+                />
+                <Text style={styles.waitingTitle}>
+                  {isPlaying ? 'Watch carefully!' : 'Tap the video to start'}
+                </Text>
+                <Text style={styles.waitingText}>
+                  {isPlaying
+                    ? 'Questions will appear here when checkpoints are reached'
+                    : 'Questions will pop up as you watch the lesson'}
+                </Text>
+              </View>
             </View>
           )}
         </ScrollView>
@@ -552,9 +557,9 @@ const styles = StyleSheet.create({
   brandTitle: { fontSize: 22, fontWeight: '800', color: '#8B5E3C', fontStyle: 'italic' },
 
   // ── Video ─────────────────────────────────────────────────
-  videoArea:      { paddingHorizontal: 20, paddingTop: 12 },
+  videoArea:      { paddingHorizontal: 20, paddingTop: 4 },
   videoContainer: {
-    width: '100%', height: 220,
+    width: '100%', height: 200,
     backgroundColor: '#000',
     borderRadius: 16, overflow: 'hidden',
     position: 'relative',
@@ -598,7 +603,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
 
-  videoMeta:               { alignItems: 'center', marginTop: 10 },
+  videoMeta:               { alignItems: 'center', marginTop: 8 },
   lessonTitleText:         { fontSize: 17, fontWeight: '800', color: '#8B5E3C', textAlign: 'center', marginBottom: 8 },
   timeProgressBarContainer:{ width: '100%', alignItems: 'center', gap: 4 },
   timeProgressTrack: {
@@ -610,8 +615,8 @@ const styles = StyleSheet.create({
   timeLabel:        { fontSize: 12, color: '#8B5E3C', fontWeight: '600' },
 
   // ── Content ───────────────────────────────────────────────
-  scrollArea:   { flex: 1, marginTop: 16 },
-  scrollContent:{ paddingHorizontal: 20, paddingBottom: 24 },
+  scrollArea:   { flex: 1, marginTop: 10 },
+  scrollContent:{ paddingHorizontal: 20, paddingBottom: 24, flexGrow: 1 },
 
   checkpointSection: { gap: 16 },
   checkpointCard: {
@@ -625,8 +630,17 @@ const styles = StyleSheet.create({
   checkpointQuestion:{ fontSize: 16, fontWeight: '600', color: '#8B5E3C', textAlign: 'center', lineHeight: 23 },
   answerSection:     { width: '100%' },
 
-  waitingArea:  { alignItems: 'center', paddingVertical: 40, gap: 12 },
-  waitingText:  { fontSize: 14, color: '#D2B48C', fontWeight: '600', textAlign: 'center' },
+  waitingArea: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  waitingCard: {
+    width: '100%', backgroundColor: '#FFF', borderRadius: 16,
+    borderWidth: 1.5, borderColor: '#E9D7C3',
+    paddingVertical: 36, paddingHorizontal: 24,
+    alignItems: 'center', gap: 10,
+    shadowColor: '#8B5E3C', shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06, shadowRadius: 6, elevation: 2,
+  },
+  waitingTitle: { fontSize: 16, fontWeight: '800', color: '#C4A882' },
+  waitingText:  { fontSize: 13, color: '#D2B48C', fontWeight: '500', textAlign: 'center', lineHeight: 20 },
 
   // ── Bottom progress ───────────────────────────────────────
   bottomProgressArea: {
