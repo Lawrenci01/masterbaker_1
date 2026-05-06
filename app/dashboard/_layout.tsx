@@ -24,6 +24,8 @@ export default function DashboardLayout() {
       <Stack.Screen name="profile" />
       <Stack.Screen name="leaderboard" />
       <Stack.Screen name="settings" />
+      <Stack.Screen name="teacher" />
+      <Stack.Screen name="teacher-enhanced" />
     </Stack>
   );
 }

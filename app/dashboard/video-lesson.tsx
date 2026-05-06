@@ -12,6 +12,7 @@ import CoinAnimation from '../../components/src/CoinAnimation';
 import { colors, spacing, radius } from '../../components/src/theme';
 import { useAuth } from '../../components/src/context/AuthContext';
 import { studentApi } from '../../components/src/api/student';
+import { queueCoinEntry } from '../../components/src/utils/offlineQueue';
 
 const IMG = {
   coin:  require('../../assets/images/coin.png'),
@@ -22,10 +23,10 @@ const IMG = {
 
 const LESSON_DATA = {
   cake: {
-    title: 'Decorative Pie Crust (Cake Path)',
+    title: 'Decorative Cake',
     source: 'https://res.cloudinary.com/duk8noiyl/video/upload/q_auto/f_auto/v1777995772/Sdo-Naga_City_Bread_And_Pastry_Production_Video_Lesson_1_l8bbf1.mp4',
     checkpoints: [
-      { id: 'cp1', timestamp: 65, orderIndex: 1, type: 'fill_blank', title: 'Preparation and PPE', question: "What personal protective equipment (PPE) is mentioned that must be prepared before plating?", answer: 'hand gloves' },
+      { id: 'cp1', timestamp: 70, orderIndex: 1, type: 'fill_blank', title: 'Preparation and PPE', question: "What personal protective equipment (PPE) is mentioned that must be prepared before plating?", answer: 'hand gloves' },
       { id: 'cp2', timestamp: 83, orderIndex: 2, type: 'multiple_choice', title: 'The Four Components (Overview)', question: 'Which of the following is NOT one of the four essential components of a plated dessert?', choices: ['Main Item', 'Beverage', 'Crunch Component', 'Sweet Sauce'], answer: 'Beverage' },
       { id: 'cp3', timestamp: 110, orderIndex: 3, type: 'true_false', title: 'The Main Item (Placement & Weight)', question: 'According to the standard mentioned, the main item should weigh between 56 g and 230 g.', answer: 'true' },
       { id: 'cp4', timestamp: 134, orderIndex: 4, type: 'fill_blank', title: 'The Sweet Sauce (Purpose & Texture)', question: "What specific type of sweet sauce is mentioned in the lesson?", answer: 'chocolate syrup' },
@@ -354,7 +355,8 @@ export default function VideoLessonScreen() {
     addCoins?.(pointsEarned);
     setShowResult(true);
 
-    // Report completion to backend
+    // Report completion to backend; queue the coins if offline so they sync later
+    const uid = user?.id ?? user?.user_id ?? user?.student_id ?? null;
     if (courseId) {
       studentApi.endActivity(courseId, {
         score: scoreRef.current,
@@ -362,7 +364,15 @@ export default function VideoLessonScreen() {
         points_earned: pointsEarned,
         path: path || 'cake',
         completed_at: new Date().toISOString(),
-      }).catch(err => console.error('Failed to end activity:', err));
+      }).catch((err) => {
+        const isNetwork =
+          err instanceof TypeError ||
+          err?.message === 'Network request failed' ||
+          err?.message === 'Failed to fetch';
+        if (isNetwork && uid) {
+          queueCoinEntry(uid, pointsEarned, 'lesson_completion');
+        }
+      });
     }
   };
   finishRef.current = finishLesson;
@@ -412,7 +422,7 @@ export default function VideoLessonScreen() {
       {/* ── Header ───────────────────────────────────────────── */}
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={() => router.back()}
+          onPress={() => router.canGoBack() ? router.back() : router.replace('/dashboard')}
           style={styles.headerBtn}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >

@@ -7,7 +7,9 @@ import {
   StyleSheet,
   ScrollView,
   Image,
+  Alert,
   Modal,
+  BackHandler,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -17,7 +19,7 @@ import CoinAnimation from '../../../components/src/CoinAnimation';
 import { colors, spacing, radius } from '../../../components/src/theme';
 import { useAuth } from '../../../components/src/context/AuthContext';
 import { achievementsApi } from '../../../components/src/api/progress';
-import { studentApi } from '../../../components/src/api/student';
+import { submitOrQueueGame } from '../../../components/src/utils/offlineQueue';
 import { getAchievementIcon } from '../../../components/src/achievements';
 
 const getUserId = (u) => u?.id ?? u?.user_id ?? u?.student_id ?? u?.uid ?? null;
@@ -44,97 +46,103 @@ const IMG = {
   chocolateAnomaly:  require('../../../assets/images/spot-difference/chocolate-anomaly.png'),
   blueberryOriginal: require('../../../assets/images/spot-difference/blueberry-original.png'),
   blueberryAnomaly:  require('../../../assets/images/spot-difference/blueberry-anomaly.png'),
-  // Pie thumbnails / spot images (using new ingredient images as placeholders since old ones were deleted)
-  pumpkinPie:        require('../../../assets/images/ingredients/game/pumpkinpie_ingredients_easy/pumpkin_puree.png'),
-  pumpkinPieAlt:     require('../../../assets/images/ingredients/game/pumpkinpie_ingredients_easy/pumpkin_puree.png'),
-  bukoOrig:          require('../../../assets/images/ingredients/game/bukopie_ingredients_hard/young_coconut.png'),
-  bukoDiff:          require('../../../assets/images/ingredients/game/bukopie_ingredients_hard/young_coconut.png'),
-  applePieOrig:      require('../../../assets/images/ingredients/game/applepie_ingredients_medium/apple.png'),
-  applePieDiff:      require('../../../assets/images/ingredients/game/applepie_ingredients_medium/apple.png'),
+  // Pie thumbnails / spot images
+  pumpkinPieOrig:    require('../../../assets/images/spot-difference/pumpkin-original.png'),
+  pumpkinPieAnomaly: require('../../../assets/images/spot-difference/pumpkin-anomaly.png'),
+  bukoOrig:          require('../../../assets/images/spot-difference/buko-original.png'),
+  bukoDiff:          require('../../../assets/images/spot-difference/buko-anomaly.png'),
+  applePieOrig:      require('../../../assets/images/spot-difference/apple-original.png'),
+  applePieDiff:      require('../../../assets/images/spot-difference/apple-anomaly.png'),
+  // Pastry Models for thumbnails
+  vanillaModel:      require('../../../assets/images/pastrymodels/vanillastrawberry_cake.png'),
+  chocolateModel:    require('../../../assets/images/pastrymodels/chocolate_cake.png'),
+  blueberryModel:    require('../../../assets/images/pastrymodels/blueberry_cake.png'),
+  appleModel:        require('../../../assets/images/pastrymodels/apple_pie.png'),
+  pumpkinModel:      require('../../../assets/images/pastrymodels/pumpkin_pie.png'),
+  bukoModel:         require('../../../assets/images/pastrymodels/buko_pie.png'),
 };
 
 const CAKE_LEVELS = [
-  { id: 'cake_vanilla',   label: 'VANILLA STRAWBERRY CAKE', difficulty: 'Easy',   diffColor: '#4CAF82', thumb: IMG.vanillaOriginal },
-  { id: 'cake_chocolate', label: 'CHOCOLATE CAKE',          difficulty: 'Medium', diffColor: '#F59E0B', thumb: IMG.chocolateOriginal },
-  { id: 'cake_blueberry', label: 'BLUEBERRY CAKE',          difficulty: 'Hard',   diffColor: '#E05252', thumb: IMG.blueberryOriginal },
+  { id: 'cake_vanilla',   label: 'VANILLA STRAWBERRY CAKE', difficulty: 'Easy',   diffColor: '#4CAF82', thumb: IMG.vanillaModel },
+  { id: 'cake_chocolate', label: 'CHOCOLATE CAKE',          difficulty: 'Medium', diffColor: '#F59E0B', thumb: IMG.chocolateModel },
+  { id: 'cake_blueberry', label: 'BLUEBERRY CAKE',          difficulty: 'Hard',   diffColor: '#E05252', thumb: IMG.blueberryModel },
 ];
 
 const PIE_LEVELS = [
-  { id: 'pie_pumpkin', label: 'PUMPKIN PIE', difficulty: 'Easy',   diffColor: '#4CAF82', thumb: IMG.pumpkinPie },
-  { id: 'pie_apple',   label: 'APPLE PIE',   difficulty: 'Medium', diffColor: '#F59E0B', thumb: IMG.applePieOrig },
-  { id: 'pie_buko',    label: 'BUKO PIE',    difficulty: 'Hard',   diffColor: '#E05252', thumb: IMG.bukoOrig },
+  { id: 'pie_pumpkin', label: 'PUMPKIN PIE', difficulty: 'Easy',   diffColor: '#4CAF82', thumb: IMG.pumpkinModel },
+  { id: 'pie_apple',   label: 'APPLE PIE',   difficulty: 'Medium', diffColor: '#F59E0B', thumb: IMG.appleModel },
+  { id: 'pie_buko',    label: 'BUKO PIE',    difficulty: 'Hard',   diffColor: '#E05252', thumb: IMG.bukoModel },
 ];
 
 const CAKE_DATA = {
   cake_vanilla: {
     id: 'cake_vanilla',
     label: 'VANILLA STRAWBERRY CAKE',
-    original: IMG.vanillaOriginal,
+    original: IMG.vanillaModel,
     anomaly:  IMG.vanillaAnomaly,
     differences: [
-      { id: 1, top: '15%', left: '15%', found: false },
-      { id: 2, top: '30%', left: '46%', found: false },
-      { id: 3, top: '60%', left: '74%', found: false },
+      { id: 1, top: '13%', left: '18%', found: false },
+      { id: 2, top: '28%', left: '43%', found: false },
+      { id: 3, top: '65%', left: '46%', found: false },
     ],
   },
   cake_chocolate: {
     id: 'cake_chocolate',
     label: 'CHOCOLATE CAKE',
-    original: IMG.chocolateOriginal,
+    original: IMG.chocolateModel,
     anomaly:  IMG.chocolateAnomaly,
     differences: [
-      { id: 1, top: '18%', left: '22%', found: false },
-      { id: 2, top: '32%', left: '48%', found: false },
-      { id: 3, top: '60%', left: '50%', found: false },
+      { id: 1, top: '10%', left: '27%', found: false },
+      { id: 2, top: '22%', left: '45%', found: false },
+      { id: 3, top: '83%', left: '45%', found: false },
     ],
   },
   cake_blueberry: {
     id: 'cake_blueberry',
     label: 'BLUEBERRY CAKE',
-    original: IMG.blueberryOriginal,
+    original: IMG.blueberryModel,
     anomaly:  IMG.blueberryAnomaly,
     differences: [
-      { id: 1, top: '22%', left: '33%', found: false },
-      { id: 2, top: '35%', left: '48%', found: false },
-      { id: 3, top: '56%', left: '68%', found: false },
-      { id: 4, top: '63%', left: '35%', found: false },
-      { id: 5, top: '78%', left: '42%', found: false },
+      { id: 1, top: '8%', left: '24%', found: false },
+      { id: 2, top: '28%', left: '21%', found: false },
+      { id: 3, top: '35%', left: '40%', found: false },
+      { id: 4, top: '55%', left: '60%', found: false },
+      { id: 5, top: '78%', left: '40%', found: false },
     ],
   },
 };
-
 const PIE_DATA = {
   pie_pumpkin: {
     id: 'pie_pumpkin',
     label: 'PUMPKIN PIE',
-    original: IMG.pumpkinPie,
-    anomaly:  IMG.pumpkinPieAlt,
+    original: IMG.pumpkinModel,
+    anomaly:  IMG.pumpkinPieAnomaly,
     differences: [
-      { id: 1, top: '15%', left: '55%', found: false },
-      { id: 2, top: '55%', left: '30%', found: false },
-      { id: 3, top: '75%', left: '65%', found: false },
+      { id: 1, top: '25%', left: '53%', found: false },
+      { id: 2, top: '55%', left: '65%', found: false },
+      { id: 3, top: '79%', left: '45%', found: false },
     ],
   },
   pie_apple: {
     id: 'pie_apple',
     label: 'APPLE PIE',
-    original: IMG.applePieOrig,
+    original: IMG.appleModel,
     anomaly:  IMG.applePieDiff,
     differences: [
-      { id: 1, top: '25%', left: '40%', found: false },
-      { id: 2, top: '60%', left: '20%', found: false },
-      { id: 3, top: '75%', left: '65%', found: false },
+      { id: 1, top: '18%', left: '62%', found: false },
+      { id: 2, top: '30%', left: '20%', found: false },
+      { id: 3, top: '70%', left: '60%', found: false },
     ],
   },
   pie_buko: {
     id: 'pie_buko',
     label: 'BUKO PIE',
-    original: IMG.bukoOrig,
+    original: IMG.bukoModel,
     anomaly:  IMG.bukoDiff,
     differences: [
-      { id: 1, top: '20%', left: '50%', found: false },
-      { id: 2, top: '50%', left: '25%', found: false },
-      { id: 3, top: '70%', left: '60%', found: false },
+      { id: 1, top: '20%', left: '60%', found: false },
+      { id: 2, top: '50%', left: '40%', found: false },
+      { id: 3, top: '60%', left: '55%', found: false },
     ],
   },
 };
@@ -372,19 +380,19 @@ function BottomNav({ router, activeTab }) {
     <View style={styles.bottomNav}>
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'games' && styles.navActive]}
-        onPress={() => router.push('/dashboard/game-activities')}
+        onPress={() => activeTab !== 'games' && router.replace('/dashboard/game-activities')}
       >
         <Image source={IMG.gameCtrl} style={styles.navGameImg} resizeMode="contain" />
       </TouchableOpacity>
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'leaderboard' && styles.navActive]}
-        onPress={() => router.push('/dashboard/leaderboard')}
+        onPress={() => activeTab !== 'leaderboard' && router.replace('/dashboard/leaderboard')}
       >
         <MaterialCommunityIcons name="podium" size={28} color={colors.brandDark} />
       </TouchableOpacity>
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'profile' && styles.navActive]}
-        onPress={() => router.push('/dashboard/profile')}
+        onPress={() => activeTab !== 'profile' && router.replace('/dashboard/profile')}
       >
         {profileImage ? (
           <View style={styles.navAvatarWrap}>
@@ -415,6 +423,42 @@ export default function SpotDifferenceScreen() {
   const gameId   = `${GAME_BASE_ID}_${path || 'cake'}`;
   const unlocked = gameProgress[gameId] || [];
   const levels   = path === 'pie' ? PIE_LEVELS : CAKE_LEVELS;
+
+  const confirmExit = (onConfirm) => {
+    const isActive = selectedLevel !== null && result === null;
+    if (isActive) {
+      Alert.alert(
+        'Exit Game?',
+        'Your current progress will be lost.',
+        [
+          { text: 'Keep Playing', style: 'cancel' },
+          { text: 'Exit', style: 'destructive', onPress: onConfirm },
+        ]
+      );
+    } else {
+      onConfirm();
+    }
+  };
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (result) { router.replace('/dashboard/game-activities'); return true; }
+      if (selectedLevel) {
+        Alert.alert(
+          'Exit Game?',
+          'Your current progress will be lost.',
+          [
+            { text: 'Keep Playing', style: 'cancel' },
+            { text: 'Exit', style: 'destructive', onPress: () => setSelectedLevel(null) },
+          ]
+        );
+        return true;
+      }
+      if (router.canGoBack()) { router.back(); } else { router.replace('/dashboard/game-activities'); }
+      return true;
+    });
+    return () => sub.remove();
+  }, [result, selectedLevel, router]);
 
   if (authLoading) return null;
 
@@ -454,8 +498,7 @@ export default function SpotDifferenceScreen() {
       }
     }
 
-    // Save result to backend
-    studentApi.submitGameResult({
+    submitOrQueueGame(getUserId(user), {
       game_type:      'spot_difference',
       path:           path || 'cake',
       level:          levelData.id,
@@ -464,7 +507,7 @@ export default function SpotDifferenceScreen() {
       is_perfect:     isPerfect,
       points_earned:  pointsEarned,
       is_time_attack: isTimeAttack,
-    }).catch(() => {});
+    });
 
     setSelectedResult({ score, total, isPerfect, levelData, pointsEarned, timedOut });
     setShowCoinAnim(pointsEarned > 0);
@@ -492,7 +535,7 @@ export default function SpotDifferenceScreen() {
       <View style={styles.header}>
         <TouchableOpacity
           onPress={() =>
-            result ? setSelectedResult(null) : selectedLevel ? setSelectedLevel(null) : router.back()
+            result ? router.replace('/dashboard/game-activities') : selectedLevel ? confirmExit(() => setSelectedLevel(null)) : (router.canGoBack() ? router.back() : router.replace('/dashboard/game-activities'))
           }
           style={styles.headerBtn}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}

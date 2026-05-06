@@ -9,6 +9,7 @@ import {
   Image,
   Alert,
   Modal,
+  BackHandler,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -19,7 +20,7 @@ import { colors, spacing, radius } from '../../../components/src/theme';
 import { BrandTitle } from '../../../components/src/ui';
 import { useAuth } from '../../../components/src/context/AuthContext';
 import { achievementsApi } from '../../../components/src/api/progress';
-import { studentApi } from '../../../components/src/api/student';
+import { submitOrQueueGame } from '../../../components/src/utils/offlineQueue';
 import { getAchievementIcon } from '../../../components/src/achievements';
 
 const getUserId = (u) => u?.id ?? u?.user_id ?? u?.student_id ?? u?.uid ?? null;
@@ -30,13 +31,13 @@ const TIMER_DURATION = 90;
 const IMG = {
   coin:     require('../../../assets/images/coin.png'),
   gameCtrl: require('../../../assets/images/game-controller.png'),
-  vanilla:  require('../../../assets/images/ingredients/game/vanilla_strawberry_cake_easy/strawberry.png'),
-  choc:     require('../../../assets/images/ingredients/game/chocolate_cake_medium/cocoa.png'),
-  blue:     require('../../../assets/images/ingredients/game/blueberry_cake_hard/blueberry.png'),
-  // Pie thumbnails
-  pumpkin:  require('../../../assets/images/ingredients/game/pumpkinpie_ingredients_easy/pumpkin_puree.png'),
-  apple:    require('../../../assets/images/ingredients/game/applepie_ingredients_medium/apple.png'),
-  buko:     require('../../../assets/images/ingredients/game/bukopie_ingredients_hard/young_coconut.png'),
+  // Pastry Models for thumbnails
+  vanilla:      require('../../../assets/images/pastrymodels/vanillastrawberry_cake.png'),
+  choc:         require('../../../assets/images/pastrymodels/chocolate_cake.png'),
+  blue:         require('../../../assets/images/pastrymodels/blueberry_cake.png'),
+  pumpkin:      require('../../../assets/images/pastrymodels/pumpkin_pie.png'),
+  apple:        require('../../../assets/images/pastrymodels/apple_pie.png'),
+  buko:         require('../../../assets/images/pastrymodels/buko_pie.png'),
   // Pie step images (shared across all pie levels)
   step1: require('../../../assets/images/sequential-baking/step1-roll.png'),
   step2: require('../../../assets/images/sequential-baking/step2-shape.png'),
@@ -398,19 +399,19 @@ function BottomNav({ router, activeTab }) {
     <View style={styles.bottomNav}>
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'games' && styles.navActive]}
-        onPress={() => router.push('/dashboard/game-activities')}
+        onPress={() => activeTab !== 'games' && router.replace('/dashboard/game-activities')}
       >
         <Image source={IMG.gameCtrl} style={styles.navGameImg} resizeMode="contain" />
       </TouchableOpacity>
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'leaderboard' && styles.navActive]}
-        onPress={() => router.push('/dashboard/leaderboard')}
+        onPress={() => activeTab !== 'leaderboard' && router.replace('/dashboard/leaderboard')}
       >
         <MaterialCommunityIcons name="podium" size={28} color={colors.brandDark} />
       </TouchableOpacity>
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'profile' && styles.navActive]}
-        onPress={() => router.push('/dashboard/profile')}
+        onPress={() => activeTab !== 'profile' && router.replace('/dashboard/profile')}
       >
         {profileImage ? (
           <View style={styles.navAvatarWrap}>
@@ -441,6 +442,42 @@ export default function SequentialBakingScreen() {
   const gameId   = `${GAME_BASE_ID}_${path || 'cake'}`;
   const unlocked = gameProgress[gameId] || [];
   const levels   = path === 'pie' ? PIE_LEVELS : CAKE_LEVELS;
+
+  const confirmExit = (onConfirm) => {
+    const isActive = selectedLevel !== null && result === null;
+    if (isActive) {
+      Alert.alert(
+        'Exit Game?',
+        'Your current progress will be lost.',
+        [
+          { text: 'Keep Playing', style: 'cancel' },
+          { text: 'Exit', style: 'destructive', onPress: onConfirm },
+        ]
+      );
+    } else {
+      onConfirm();
+    }
+  };
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (result) { router.replace('/dashboard/game-activities'); return true; }
+      if (selectedLevel) {
+        Alert.alert(
+          'Exit Game?',
+          'Your current progress will be lost.',
+          [
+            { text: 'Keep Playing', style: 'cancel' },
+            { text: 'Exit', style: 'destructive', onPress: () => setSelectedLevel(null) },
+          ]
+        );
+        return true;
+      }
+      if (router.canGoBack()) { router.back(); } else { router.replace('/dashboard/game-activities'); }
+      return true;
+    });
+    return () => sub.remove();
+  }, [result, selectedLevel, router]);
 
   if (authLoading) return null;
 
@@ -480,8 +517,7 @@ export default function SequentialBakingScreen() {
       }
     }
 
-    // Save result to backend
-    studentApi.submitGameResult({
+    submitOrQueueGame(getUserId(user), {
       game_type:      'sequential_baking',
       path:           path || 'cake',
       level:          levelData.id,
@@ -490,7 +526,7 @@ export default function SequentialBakingScreen() {
       is_perfect:     isPerfect,
       points_earned:  pointsEarned,
       is_time_attack: isTimeAttack,
-    }).catch(() => {});
+    });
 
     setSelectedResult({ score, total, isPerfect, levelData, pointsEarned, timedOut });
     setShowCoinAnim(pointsEarned > 0);
@@ -518,7 +554,7 @@ export default function SequentialBakingScreen() {
       <View style={styles.header}>
         <TouchableOpacity
           onPress={() =>
-            result ? setSelectedResult(null) : selectedLevel ? setSelectedLevel(null) : router.back()
+            result ? router.replace('/dashboard/game-activities') : selectedLevel ? confirmExit(() => setSelectedLevel(null)) : (router.canGoBack() ? router.back() : router.replace('/dashboard/game-activities'))
           }
           style={styles.headerBtn}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}

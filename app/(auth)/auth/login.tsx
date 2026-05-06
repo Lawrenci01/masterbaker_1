@@ -51,8 +51,9 @@ export default function LoginScreen() {
     setErrors({});
     setLoading(true);
     try {
-      await login(email, password);
-      router.replace("/dashboard");
+      const me = await login(email, password);
+      const role = me?.role ?? me?.user_role ?? me?.role_name ?? '';
+      router.replace(role === 'teacher' ? '/dashboard/teacher' : '/dashboard');
     } catch (err) {
       setApiError(err.message);
     } finally {

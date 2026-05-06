@@ -35,21 +35,21 @@ function BottomNav({ router, activeTab }) {
     <View style={styles.bottomNav}>
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'games' && styles.navActive]}
-        onPress={() => router.push('/dashboard/game-activities')}
+        onPress={() => activeTab !== 'games' && router.replace('/dashboard/game-activities')}
       >
         <Image source={IMG.gameCtrl} style={styles.navGameImg} resizeMode="contain" />
       </TouchableOpacity>
 
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'leaderboard' && styles.navActive]}
-        onPress={() => router.push('/dashboard/leaderboard')}
+        onPress={() => activeTab !== 'leaderboard' && router.replace('/dashboard/leaderboard')}
       >
         <MaterialCommunityIcons name="podium" size={28} color={colors.brandDark} />
       </TouchableOpacity>
 
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'profile' && styles.navActive]}
-        onPress={() => router.push('/dashboard/profile')}
+        onPress={() => activeTab !== 'profile' && router.replace('/dashboard/profile')}
       >
         {profileImage ? (
           <View style={styles.navAvatarWrap}>
@@ -68,10 +68,11 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { user, logout, profileImage, updateProfileImage } = useAuth();
   const uid = getUserId(user);
-  const [loggingOut, setLoggingOut] = useState(false);
-  const [achievements, setAchievements] = useState([]);
-  const [loadingAch, setLoadingAch] = useState(true);
-  const [expanded, setExpanded] = useState(false);
+  const [loggingOut,    setLoggingOut]    = useState(false);
+  const [achievements,  setAchievements]  = useState([]);
+  const [loadingAch,    setLoadingAch]    = useState(true);
+  const [expanded,      setExpanded]      = useState(false);
+  const [uploadingImg,  setUploadingImg]  = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -99,14 +100,18 @@ export default function ProfileScreen() {
 
   const pickImage = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: 'images',
       allowsEditing: true,
       aspect: [1, 1],
-      quality: 1,
+      quality: 0.3,
+      base64: true,
     });
 
     if (!result.canceled) {
-      updateProfileImage(result.assets[0].uri);
+      setUploadingImg(true);
+      const { uri, base64 } = result.assets[0];
+      await updateProfileImage(uri, base64 ?? null);
+      setUploadingImg(false);
     }
   };
 
@@ -139,13 +144,13 @@ export default function ProfileScreen() {
       <View style={styles.header}>
         <TouchableOpacity 
           style={styles.headerBtn} 
-          onPress={() => expanded ? setExpanded(false) : router.back()}
+          onPress={() => expanded ? setExpanded(false) : router.replace('/dashboard')}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <Ionicons name="chevron-back" size={28} color={colors.brandDark} />
         </TouchableOpacity>
         <BrandTitle />
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.headerBtn}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           onPress={() => router.push('/dashboard/settings')}
@@ -163,11 +168,16 @@ export default function ProfileScreen() {
         {!expanded && (
           <View style={styles.profileCard}>
             <View style={styles.profileMain}>
-              <TouchableOpacity onPress={pickImage} style={styles.avatarWrap}>
+              <TouchableOpacity onPress={pickImage} style={styles.avatarWrap} disabled={uploadingImg}>
                 {profileImage ? (
                   <Image source={{ uri: profileImage }} style={styles.avatarFull} />
                 ) : (
                   <Image source={IMG.baker} style={styles.avatarImg} resizeMode="contain" />
+                )}
+                {uploadingImg && (
+                  <View style={styles.avatarUploadOverlay}>
+                    <ActivityIndicator size="small" color="#fff" />
+                  </View>
                 )}
               </TouchableOpacity>
               <View style={styles.profileInfo}>
@@ -296,6 +306,10 @@ const styles = StyleSheet.create({
   },
   avatarImg: { width: '80%', height: '80%' },
   avatarFull: { width: '100%', height: '100%' },
+  avatarUploadOverlay: {
+    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+    backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', alignItems: 'center',
+  },
   profileInfo: { flex: 1, gap: 6 },
   profileName: { fontSize: 22, fontWeight: '800', color: colors.text, fontFamily: 'serif' },
   editBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },

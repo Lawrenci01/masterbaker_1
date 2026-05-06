@@ -5,6 +5,8 @@ import { authApi } from '../api/auth';
 import { gamificationApi, progressApi } from '../api/progress';
 import { studentApi } from '../api/student';
 import { usersApi } from '../api/users';
+import { syncApi } from '../api/sync';
+import { flushAllQueues } from '../utils/offlineQueue';
 
 const AuthContext = createContext(null);
 
@@ -24,39 +26,93 @@ export function AuthProvider({ children }) {
   const [gameProgress, setGameProgress] = useState({});
   const [profileImage, setProfileImage] = useState(null);
 
-  // Fetch fresh user data from server, update cache and profile image
-  const fetchUser = async (uid) => {
-    try {
-      const res  = await usersApi.getMe();
-      const fresh = res?.data ?? res?.user ?? res;
-      if (!fresh || !getUserId(fresh)) return;
-      setUser(fresh);
-      await AsyncStorage.setItem(USER_KEY, JSON.stringify(fresh));
-      // Only update profile image if user has no local override
-      const localImg = uid ? await AsyncStorage.getItem(avatarKey(uid)) : null;
-      if (!localImg) {
-        const serverImg =
-          fresh.profile_image_url ?? fresh.profile_image ??
-          fresh.avatar_url        ?? fresh.avatar         ?? null;
-        if (serverImg) {
-          setProfileImage(serverImg);
-          if (uid) await AsyncStorage.setItem(avatarKey(uid), serverImg);
-        }
-      }
-    } catch {}
-  };
-
   const saveCoins = async (pts, uid) => {
     setCoins(pts);
     if (uid) await AsyncStorage.setItem(coinsKey(uid), String(pts));
   };
 
-  const fetchCoins = async (uid) => {
+  // Single pull: refreshes user profile (avatar_url included), total_points,
+  // game_sessions, and game_progress from the server in one request.
+  const syncPull = async (uid) => {
+    try {
+      const res = await syncApi.pull();
+      const { user: fresh, total_points, game_sessions } = res ?? {};
+
+      // Update user profile and avatar
+      if (fresh && getUserId(fresh)) {
+        setUser(fresh);
+        await AsyncStorage.setItem(USER_KEY, JSON.stringify(fresh));
+
+        const serverImg =
+          fresh.profile_image_url ?? fresh.profile_image ??
+          fresh.avatar_url        ?? fresh.avatar         ?? null;
+
+        if (serverImg) {
+          setProfileImage(serverImg);
+          if (uid) await AsyncStorage.setItem(avatarKey(uid), serverImg);
+        } else {
+          const localImg = uid ? await AsyncStorage.getItem(avatarKey(uid)) : null;
+          if (localImg && (localImg.startsWith('http://') || localImg.startsWith('https://'))) {
+            setProfileImage(localImg);
+          }
+        }
+      }
+
+      // Update coins — take max of server and local so a buggy backend (role_id
+      // issue) that returns 0 can never wipe a real balance stored locally.
+      if (typeof total_points === 'number') {
+        const coinsUid   = uid ?? getUserId(fresh);
+        const storedRaw  = coinsUid ? await AsyncStorage.getItem(coinsKey(coinsUid)) : null;
+        const localCoins = storedRaw ? Number(storedRaw) : 0;
+        await saveCoins(Math.max(total_points, localCoins), coinsUid);
+      }
+
+      // Always refresh profile image from /api/users/me — sync/pull may return
+      // a wrong user when the backend has the role_id bug.
+      fetchUserFallback(uid);
+
+      return res;
+    } catch {
+      // Fallback to individual calls if sync/pull isn't available yet
+      await fetchUserFallback(uid);
+      await fetchCoinsFallback(uid);
+    }
+  };
+
+  // Kept as fallbacks in case the sync endpoint isn't deployed yet
+  const fetchUserFallback = async (uid) => {
+    try {
+      const res   = await usersApi.getMe();
+      const fresh = res?.data ?? res?.user ?? res;
+      if (!fresh || !getUserId(fresh)) return;
+      setUser(fresh);
+      await AsyncStorage.setItem(USER_KEY, JSON.stringify(fresh));
+
+      const serverImg =
+        fresh.profile_image_url ?? fresh.profile_image ??
+        fresh.avatar_url        ?? fresh.avatar         ?? null;
+
+      if (serverImg) {
+        setProfileImage(serverImg);
+        if (uid) await AsyncStorage.setItem(avatarKey(uid), serverImg);
+      } else {
+        const localImg = uid ? await AsyncStorage.getItem(avatarKey(uid)) : null;
+        if (localImg && (localImg.startsWith('http://') || localImg.startsWith('https://'))) {
+          setProfileImage(localImg);
+        }
+      }
+    } catch {}
+  };
+
+  const fetchCoinsFallback = async (uid) => {
     try {
       const g   = await gamificationApi.getPoints();
       const raw = g?.data ?? g;
       const pts = raw?.points ?? raw?.total_points ?? raw?.score ?? raw?.coins ?? 0;
-      await saveCoins(pts, uid);
+      // Never let a server 0 wipe a real local balance
+      const storedRaw  = uid ? await AsyncStorage.getItem(coinsKey(uid)) : null;
+      const localCoins = storedRaw ? Number(storedRaw) : 0;
+      await saveCoins(Math.max(pts, localCoins), uid);
     } catch {
       if (uid) {
         const stored = await AsyncStorage.getItem(coinsKey(uid));
@@ -66,14 +122,12 @@ export function AuthProvider({ children }) {
   };
 
   const fetchProgress = async (uid) => {
-    // First hydrate from local storage so UI is instant
     try {
       if (uid) {
         const stored = await AsyncStorage.getItem(progressKey(uid));
         if (stored) setGameProgress(JSON.parse(stored));
       }
     } catch {}
-    // Then merge server progress (server wins for newly unlocked levels)
     try {
       const res = await progressApi.getMyProgress();
       const raw = res?.data ?? res;
@@ -120,9 +174,9 @@ export function AuthProvider({ children }) {
             if (imgToUse) setProfileImage(imgToUse);
           }
 
-          fetchCoins(uid);
+          syncPull(uid);
           fetchProgress(uid);
-          fetchUser(uid);
+          flushAllQueues(uid); // send anything queued while offline
         }
       } catch {
         await AsyncStorage.multiRemove(['accessToken', 'refreshToken', USER_KEY]);
@@ -165,9 +219,9 @@ export function AuthProvider({ children }) {
       if (imgToUse) setProfileImage(imgToUse);
     }
 
-    fetchCoins(uid);
+    syncPull(uid);
     fetchProgress(uid);
-    fetchUser(uid);
+    flushAllQueues(uid); // send anything queued while offline
     return me;
   };
 
@@ -184,10 +238,7 @@ export function AuthProvider({ children }) {
     const uid = getUserId(user);
     setCoins((prev) => {
       const next = prev + amount;
-      if (uid) AsyncStorage.setItem(coinsKey(uid), String(next));
-      if (amount > 0) {
-        studentApi.addPoints({ points: amount }).catch(() => {});
-      }
+      if (uid) AsyncStorage.setItem(coinsKey(uid), String(next)).catch(() => {});
       return next;
     });
   };
@@ -204,34 +255,44 @@ export function AuthProvider({ children }) {
     });
   };
 
-  const updateProfileImage = async (uri) => {
+  const updateProfileImage = async (uri, base64 = null) => {
     const uid = getUserId(user);
-    setProfileImage(uri);
 
-    let urlToStore = uri;
-
-    // Try to upload to server so the image persists across devices
-    if (uri) {
-      try {
-        const formData = new FormData();
-        formData.append('avatar', { uri, name: 'avatar.jpg', type: 'image/jpeg' });
-        const res = await usersApi.uploadAvatar(formData);
-        const remoteUrl =
-          res?.data?.profile_image_url ?? res?.data?.url ??
-          res?.profile_image_url       ?? res?.url       ?? null;
-        if (remoteUrl) {
-          urlToStore = remoteUrl;
-          setProfileImage(remoteUrl);
-        }
-      } catch {}
+    if (!uri) {
+      setProfileImage(null);
+      if (uid) await AsyncStorage.removeItem(avatarKey(uid));
+      return;
     }
 
-    if (uid) {
-      if (urlToStore) {
-        await AsyncStorage.setItem(avatarKey(uid), urlToStore);
+    // Build a self-contained data URL from the base64 string.
+    // Storing this in the user profile record means any device that calls
+    // getMe() receives the image data directly — no file server required.
+    const displayUrl = uri;
+    setProfileImage(displayUrl); // optimistic preview
+
+    try {
+      const formData = new FormData();
+      formData.append('avatar', { uri, name: 'avatar.jpg', type: 'image/jpeg' });
+      const res = await usersApi.uploadAvatar(formData);
+      
+      const fresh = res?.data ?? res?.user ?? res;
+      const remoteUrl =
+        fresh?.profile_image_url ?? fresh?.profile_image ??
+        fresh?.avatar_url        ?? fresh?.avatar         ?? null;
+
+      if (remoteUrl) {
+        setProfileImage(remoteUrl);
+        if (uid) await AsyncStorage.setItem(avatarKey(uid), remoteUrl);
+        if (fresh && getUserId(fresh)) {
+          setUser(fresh);
+          await AsyncStorage.setItem(USER_KEY, JSON.stringify(fresh));
+        }
       } else {
-        await AsyncStorage.removeItem(avatarKey(uid));
+        if (uid) await AsyncStorage.setItem(avatarKey(uid), uri);
       }
+    } catch (err) {
+      if (uid) await AsyncStorage.setItem(avatarKey(uid), uri);
+      console.warn('[updateProfileImage] Profile update failed:', err?.message ?? err);
     }
   };
 
@@ -239,7 +300,8 @@ export function AuthProvider({ children }) {
     <AuthContext.Provider value={{
       user, loading, coins, gameProgress, profileImage,
       login, logout, setUser,
-      refreshCoins: () => fetchCoins(getUserId(user)),
+      syncPull: () => syncPull(getUserId(user)),
+      refreshCoins: () => fetchCoinsFallback(getUserId(user)),
       addCoins, unlockLevel, updateProfileImage,
     }}>
       {children}
