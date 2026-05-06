@@ -6,5 +6,5 @@ export const usersApi = {
   getById:       (id)       => get(`/api/users/${id}`),
   getMe:         ()         => get('/api/users/me'),
   updateProfile: (body)     => put('/api/users/me', body),
-  uploadAvatar:  (formData) => postFormData('/api/users/me/avatar', formData),
+  uploadAvatar:  (formData) => postFormData('/api/upload/avatar', formData),
 };

@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -18,15 +18,17 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import CoinAnimation from '../../../components/src/CoinAnimation';
 import { colors, spacing, radius } from '../../../components/src/theme';
 import { useAuth } from '../../../components/src/context/AuthContext';
+import { useFocusEffect } from 'expo-router';
 import { achievementsApi } from '../../../components/src/api/progress';
-import { submitOrQueueGame } from '../../../components/src/utils/offlineQueue';
+import { submitOrQueueGame, queueAchievementUnlock } from '../../../components/src/utils/offlineQueue';
 import { getAchievementIcon } from '../../../components/src/achievements';
 
 const getUserId = (u) => u?.id ?? u?.user_id ?? u?.student_id ?? u?.uid ?? null;
+const progressKey = (uid) => `gameProgress_${uid}`;
 const achKey    = (uid) => uid ? `userAchievements_${uid}` : 'userAchievements';
 
-const TIMER_DURATION = 60;
-const GAME_BASE_ID   = 'spot_difference';
+const GAME_BASE_ID = 'spot_difference';
+const TIMER_DURATION = 60; // seconds for time attack mode
 
 const LEVEL_ACHIEVEMENTS = {
   cake_vanilla:   { id: 'eagle_eyes',        title: 'Eagle Eyes',        desc: 'Find all differences quickly' },
@@ -410,7 +412,7 @@ function BottomNav({ router, activeTab }) {
 export default function SpotDifferenceScreen() {
   const router = useRouter();
   const { path, timeAttack: timeAttackParam } = useLocalSearchParams();
-  const { user, loading: authLoading, coins, addCoins, gameProgress, unlockLevel } = useAuth();
+  const { user, loading: authLoading, coins, addCoins, gameProgress, unlockLevel, setGameProgress } = useAuth();
 
   const [selectedLevel,    setSelectedLevel]    = useState(null);
   const [result,           setSelectedResult]   = useState(null);
@@ -421,7 +423,30 @@ export default function SpotDifferenceScreen() {
   const [retryCount,       setRetryCount]       = useState(0);
 
   const gameId   = `${GAME_BASE_ID}_${path || 'cake'}`;
-  const unlocked = gameProgress[gameId] || [];
+  const [unlocked, setUnlocked] = useState(gameProgress[gameId] || []);
+
+  useFocusEffect(
+    useCallback(() => {
+      const uid = getUserId(user);
+      if (uid) {
+        AsyncStorage.getItem(progressKey(uid)).then((stored) => {
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            const list = parsed[gameId] || [];
+            setUnlocked(list);
+            if (JSON.stringify(parsed) !== JSON.stringify(gameProgress)) {
+              setGameProgress(parsed);
+            }
+          }
+        });
+      }
+    }, [user, gameProgress, gameId])
+  );
+
+  useEffect(() => {
+    setUnlocked(gameProgress[gameId] || []);
+  }, [gameProgress, gameId]);
+
   const levels   = path === 'pie' ? PIE_LEVELS : CAKE_LEVELS;
 
   const confirmExit = (onConfirm) => {
@@ -493,7 +518,15 @@ export default function SpotDifferenceScreen() {
             return AsyncStorage.setItem(key, JSON.stringify(existing));
           })
           .catch(() => {});
-        achievementsApi.unlock(ach.id, getUserId(user)).catch(() => {});
+        achievementsApi.unlock(ach.id, uid).catch((err) => {
+          const isNetwork =
+            err instanceof TypeError ||
+            err?.message === 'Network request failed' ||
+            err?.message === 'Failed to fetch';
+          if (isNetwork) {
+            queueAchievementUnlock(uid, ach.id);
+          }
+        });
         setAchievementPopup(ach);
       }
     }

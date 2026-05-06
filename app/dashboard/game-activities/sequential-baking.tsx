@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -19,14 +19,17 @@ import CoinAnimation from '../../../components/src/CoinAnimation';
 import { colors, spacing, radius } from '../../../components/src/theme';
 import { BrandTitle } from '../../../components/src/ui';
 import { useAuth } from '../../../components/src/context/AuthContext';
+import { useFocusEffect } from 'expo-router';
 import { achievementsApi } from '../../../components/src/api/progress';
-import { submitOrQueueGame } from '../../../components/src/utils/offlineQueue';
+import { submitOrQueueGame, queueAchievementUnlock } from '../../../components/src/utils/offlineQueue';
 import { getAchievementIcon } from '../../../components/src/achievements';
 
 const getUserId = (u) => u?.id ?? u?.user_id ?? u?.student_id ?? u?.uid ?? null;
+const progressKey = (uid) => `gameProgress_${uid}`;
 const achKey    = (uid) => uid ? `userAchievements_${uid}` : 'userAchievements';
 
-const TIMER_DURATION = 90;
+const GAME_BASE_ID = 'sequential_baking';
+const TIMER_DURATION = 60; // seconds for time attack mode
 
 const IMG = {
   coin:     require('../../../assets/images/coin.png'),
@@ -73,8 +76,6 @@ const IMG = {
   blue11: require('../../../assets/images/sequential-baking/blueberry/cool.png'),
   blue12: require('../../../assets/images/sequential-baking/blueberry/frost.png'),
 };
-
-const GAME_BASE_ID = 'sequential_baking';
 
 const LEVEL_ACHIEVEMENTS = {
   strawberry: { id: 'order_expert',    title: 'Order Expert',    desc: 'Complete sequential baking without any mistakes' },
@@ -429,7 +430,7 @@ function BottomNav({ router, activeTab }) {
 export default function SequentialBakingScreen() {
   const router = useRouter();
   const { path, timeAttack: timeAttackParam } = useLocalSearchParams();
-  const { user, loading: authLoading, coins, addCoins, gameProgress, unlockLevel } = useAuth();
+  const { user, loading: authLoading, coins, addCoins, gameProgress, unlockLevel, setGameProgress } = useAuth();
 
   const [selectedLevel,    setSelectedLevel]    = useState(null);
   const [result,           setSelectedResult]   = useState(null);
@@ -440,7 +441,30 @@ export default function SequentialBakingScreen() {
   const [retryCount,       setRetryCount]       = useState(0);
 
   const gameId   = `${GAME_BASE_ID}_${path || 'cake'}`;
-  const unlocked = gameProgress[gameId] || [];
+  const [unlocked, setUnlocked] = useState(gameProgress[gameId] || []);
+
+  useFocusEffect(
+    useCallback(() => {
+      const uid = getUserId(user);
+      if (uid) {
+        AsyncStorage.getItem(progressKey(uid)).then((stored) => {
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            const list = parsed[gameId] || [];
+            setUnlocked(list);
+            if (JSON.stringify(parsed) !== JSON.stringify(gameProgress)) {
+              setGameProgress(parsed);
+            }
+          }
+        });
+      }
+    }, [user, gameProgress, gameId])
+  );
+
+  useEffect(() => {
+    setUnlocked(gameProgress[gameId] || []);
+  }, [gameProgress, gameId]);
+
   const levels   = path === 'pie' ? PIE_LEVELS : CAKE_LEVELS;
 
   const confirmExit = (onConfirm) => {
@@ -512,7 +536,15 @@ export default function SequentialBakingScreen() {
             return AsyncStorage.setItem(key, JSON.stringify(existing));
           })
           .catch(() => {});
-        achievementsApi.unlock(ach.id, getUserId(user)).catch(() => {});
+        achievementsApi.unlock(ach.id, uid).catch((err) => {
+          const isNetwork =
+            err instanceof TypeError ||
+            err?.message === 'Network request failed' ||
+            err?.message === 'Failed to fetch';
+          if (isNetwork) {
+            queueAchievementUnlock(uid, ach.id);
+          }
+        });
         setAchievementPopup(ach);
       }
     }

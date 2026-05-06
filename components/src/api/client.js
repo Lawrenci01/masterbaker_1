@@ -23,8 +23,15 @@ const request = async (endpoint, options = {}, retry = true) => {
     throw new Error('SESSION_EXPIRED');
   }
 
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.message || 'Something went wrong.');
+  const contentType = res.headers.get('content-type');
+  let data;
+  if (contentType && contentType.includes('application/json')) {
+    data = await res.json();
+  } else {
+    data = { message: await res.text() || 'Server Error' };
+  }
+
+  if (!res.ok) throw new Error(data.message || `Error ${res.status}: ${res.statusText}`);
   return data;
 };
 
@@ -66,7 +73,14 @@ export const postFormData = async (endpoint, formData, retry = true) => {
     if (refreshed) return postFormData(endpoint, formData, false);
     throw new Error('SESSION_EXPIRED');
   }
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.message || 'Something went wrong.');
+  const contentType = res.headers.get('content-type');
+  let data;
+  if (contentType && contentType.includes('application/json')) {
+    data = await res.json();
+  } else {
+    data = { message: await res.text() || 'Server Error' };
+  }
+
+  if (!res.ok) throw new Error(data.message || `Error ${res.status}: ${res.statusText}`);
   return data;
 };

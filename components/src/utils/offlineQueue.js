@@ -2,9 +2,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { studentApi } from '../api/student';
 import { syncApi } from '../api/sync';
+import { achievementsApi } from '../api/progress';
 
 const GAME_QUEUE_KEY = (uid) => `offlineQueue_game_${uid}`;
 const COIN_QUEUE_KEY = (uid) => `offlineQueue_coins_${uid}`;
+const ACH_QUEUE_KEY  = (uid) => `offlineQueue_achievements_${uid}`;
 
 const GAME_TYPE_ID = {
   pick_right_ingredient: 1,
@@ -145,10 +147,61 @@ export const flushCoinQueue = async (uid) => {
   }
 };
 
+// ─── Achievements queue ──────────────────────────────────────────────────────
+
 /**
- * Flush all offline queues (games + coins).
+ * Queue an achievement unlock that failed while offline.
+ */
+export const queueAchievementUnlock = async (uid, achievementId) => {
+  if (!uid || !achievementId) return;
+  const key   = ACH_QUEUE_KEY(uid);
+  const raw   = await AsyncStorage.getItem(key);
+  const queue = raw ? JSON.parse(raw) : [];
+  if (!queue.includes(achievementId)) {
+    queue.push(achievementId);
+    await AsyncStorage.setItem(key, JSON.stringify(queue));
+  }
+};
+
+/**
+ * Flush queued achievement unlocks.
+ */
+export const flushAchievementQueue = async (uid) => {
+  if (!uid) return;
+  const key = ACH_QUEUE_KEY(uid);
+  const raw = await AsyncStorage.getItem(key);
+  if (!raw) return;
+
+  const queue = JSON.parse(raw);
+  if (!queue.length) return;
+
+  const remaining = [];
+  for (const achId of queue) {
+    try {
+      await achievementsApi.unlock(achId, uid);
+    } catch (err) {
+      if (isNetworkError(err)) {
+        remaining.push(achId);
+      }
+      // Drop on 4xx/5xx to avoid blocking queue
+    }
+  }
+
+  if (remaining.length > 0) {
+    await AsyncStorage.setItem(key, JSON.stringify(remaining));
+  } else {
+    await AsyncStorage.removeItem(key);
+  }
+};
+
+/**
+ * Flush all offline queues (games + coins + achievements).
  */
 export const flushAllQueues = async (uid) => {
   if (!uid) return;
-  await Promise.allSettled([flushGameQueue(uid), flushCoinQueue(uid)]);
+  await Promise.allSettled([
+    flushGameQueue(uid),
+    flushCoinQueue(uid),
+    flushAchievementQueue(uid)
+  ]);
 };

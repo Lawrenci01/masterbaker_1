@@ -15,6 +15,7 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import * as ImageManipulator from 'expo-image-manipulator';
 import { useAuth } from '../../components/src/context/AuthContext';
 import { colors, spacing, radius } from '../../components/src/theme';
 import { BrandTitle } from '../../components/src/ui';
@@ -75,11 +76,25 @@ export default function SettingsScreen() {
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       aspect: [1, 1],
-      quality: 1,
+      quality: 0.1,
+      base64: true,
     });
 
     if (!result.canceled) {
-      updateProfileImage(result.assets[0].uri);
+      try {
+        const { uri } = result.assets[0];
+        
+        const manipulated = await ImageManipulator.manipulateAsync(
+          uri,
+          [{ resize: { width: 200, height: 200 } }],
+          { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG }
+        );
+
+        await updateProfileImage(manipulated.uri);
+      } catch (err) {
+        console.warn('[pickImage] Manipulation failed:', err);
+        Alert.alert('Error', 'Failed to process image.');
+      }
     }
   };
 
@@ -104,7 +119,7 @@ export default function SettingsScreen() {
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.headerBtn}
-          onPress={() => router.back()}
+          onPress={() => router.canGoBack() ? router.back() : router.replace('/dashboard')}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <Ionicons name="chevron-back" size={28} color={colors.brandDark} />

@@ -14,6 +14,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import * as ImageManipulator from 'expo-image-manipulator';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../../components/src/context/AuthContext';
 import { achievementsApi } from '../../components/src/api/progress';
@@ -82,17 +83,28 @@ export default function ProfileScreen() {
         AsyncStorage.getItem(achKey(uid)),
       ]).then(([apiRes, localStored]) => {
         const apiList = apiRes.status === 'fulfilled'
-          ? (Array.isArray(apiRes.value) ? apiRes.value : (apiRes.value?.data ?? []))
+          ? (Array.isArray(apiRes.value) 
+              ? apiRes.value 
+              : (apiRes.value?.achievements ?? apiRes.value?.data ?? apiRes.value?.student_achievements ?? []))
           : [];
         const localList = localStored.status === 'fulfilled' && localStored.value
           ? JSON.parse(localStored.value)
           : [];
 
-        // Local list is source of truth for count; API fills in server-only ones
+        // Local list is source of truth for counts; API fills in any server-only ones.
         const merged = [...localList];
         for (const a of apiList) {
-          if (!merged.find((m) => m.id === a.id)) merged.push({ ...a, count: 1 });
+          const aid = a.id ?? a.achievement_id ?? a.slug;
+          if (aid && !merged.find((m) => (m.id ?? m.achievement_id) === aid)) {
+            merged.push({ ...a, id: aid, count: a.count ?? 1 });
+          }
         }
+        
+        // Cache the merged result so it's available offline/on next focus
+        if (uid && merged.length > localList.length) {
+          AsyncStorage.setItem(achKey(uid), JSON.stringify(merged)).catch(() => {});
+        }
+        
         setAchievements(merged);
       }).catch(() => {}).finally(() => setLoadingAch(false));
     }, [uid])
@@ -103,15 +115,30 @@ export default function ProfileScreen() {
       mediaTypes: 'images',
       allowsEditing: true,
       aspect: [1, 1],
-      quality: 0.3,
+      quality: 0.1,
       base64: true,
     });
 
     if (!result.canceled) {
       setUploadingImg(true);
-      const { uri, base64 } = result.assets[0];
-      await updateProfileImage(uri, base64 ?? null);
-      setUploadingImg(false);
+      try {
+        const { uri } = result.assets[0];
+        
+        // Resize to a tiny 200x200 image. 
+        // This makes the upload instant and avoids parsing errors.
+        const manipulated = await ImageManipulator.manipulateAsync(
+          uri,
+          [{ resize: { width: 200, height: 200 } }],
+          { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG }
+        );
+
+        await updateProfileImage(manipulated.uri);
+      } catch (err) {
+        console.warn('[pickImage] Manipulation failed:', err);
+        Alert.alert('Error', 'Failed to process image.');
+      } finally {
+        setUploadingImg(false);
+      }
     }
   };
 

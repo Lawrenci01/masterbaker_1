@@ -85,7 +85,7 @@ function ProfileModal({ entry, onClose, myProfileImage, isMe }) {
           <Text style={styles.modalName}>{entry.name}</Text>
           {isMe && (
             <View style={styles.modalYouBadge}>
-              <Text style={styles.modalYouText}>That's you!</Text>
+              <Text style={styles.modalYouText}>That&apos;s you!</Text>
             </View>
           )}
 

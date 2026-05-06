@@ -56,11 +56,11 @@ export default function ForgotPasswordScreen() {
               </View>
               <Text style={styles.successTitle}>Check your inbox</Text>
               <Text style={styles.successMessage}>
-                We've sent a password reset link to
+                We&apos;ve sent a password reset link to
               </Text>
               <Text style={styles.emailHighlight}>{email}</Text>
               <Text style={styles.expireText}>
-                The link expires in 1 hour. Didn't receive it?{' '}
+                The link expires in 1 hour. Didn&apos;t receive it?{' '}
                 <LinkButton onPress={() => setSent(false)}>Resend</LinkButton>
               </Text>
               <PrimaryButton onPress={() => router.push('/auth/login')}>
@@ -101,7 +101,7 @@ export default function ForgotPasswordScreen() {
             <Text style={styles.tagline}>ACCOUNT RECOVERY</Text>
             <Text style={styles.title}>Forgot your{'\n'}password?</Text>
             <Text style={styles.subtitle}>
-              Enter your registered email and we'll send you a reset link.
+              Enter your registered email and we&apos;ll send you a reset link.
             </Text>
           </View>
 

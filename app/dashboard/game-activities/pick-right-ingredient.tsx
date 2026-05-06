@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -19,10 +19,12 @@ import CoinAnimation from '../../../components/src/CoinAnimation';
 import { colors, spacing, radius } from '../../../components/src/theme';
 import { BrandTitle } from '../../../components/src/ui';
 import { useAuth } from '../../../components/src/context/AuthContext';
+import { useFocusEffect } from 'expo-router';
 import { achievementsApi } from '../../../components/src/api/progress';
-import { submitOrQueueGame } from '../../../components/src/utils/offlineQueue';
+import { submitOrQueueGame, queueAchievementUnlock } from '../../../components/src/utils/offlineQueue';
 
 const getUserId = (u) => u?.id ?? u?.user_id ?? u?.student_id ?? u?.uid ?? null;
+const progressKey = (uid) => `gameProgress_${uid}`;
 const achKey    = (uid) => uid ? `userAchievements_${uid}` : 'userAchievements';
 
 const TIMER_DURATION = 60; // seconds for time attack mode
@@ -613,15 +615,15 @@ export default function PickRightIngredientScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const pathFromParams = params?.path;
-  
+
   // Force log to understand what's happening
   console.log('🚀 PICK_RIGHT_INGREDIENT LOADED');
   console.log('📍 ALL PARAMS:', JSON.stringify(params));
   console.log('📍 PATH PARAM:', pathFromParams);
   console.log('📍 PATH TYPE:', typeof pathFromParams);
   console.log('📍 IS PIE?:', pathFromParams === 'pie');
-  
-  const { user, coins, addCoins, gameProgress, unlockLevel } = useAuth();
+
+  const { user, coins, addCoins, gameProgress, unlockLevel, setGameProgress } = useAuth();
 
   const [selectedLevel,   setSelectedLevel]   = useState(null);
   const [result,          setSelectedResult]  = useState(null);
@@ -634,7 +636,7 @@ export default function PickRightIngredientScreen() {
   // Select levels based on path parameter
   let levelsToUse;
   let levelDataToUse;
-  
+
   if (pathFromParams === 'pie') {
     console.log('✅ USING PIE LEVELS');
     levelsToUse = PIE_LEVELS;
@@ -646,10 +648,31 @@ export default function PickRightIngredientScreen() {
   }
 
   const gameId   = `pick_right_ingredient_${pathFromParams || 'cake'}`;
-  const unlocked = gameProgress[gameId] || [];
+  const [unlocked, setUnlocked] = useState(gameProgress[gameId] || []);
 
-  const confirmExit = (onConfirm) => {
-    const isActive = selectedLevel !== null && result === null;
+  useFocusEffect(
+    useCallback(() => {
+      const uid = getUserId(user);
+      if (uid) {
+        AsyncStorage.getItem(progressKey(uid)).then((stored) => {
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            const list = parsed[gameId] || [];
+            setUnlocked(list);
+            if (JSON.stringify(parsed) !== JSON.stringify(gameProgress)) {
+              setGameProgress(parsed);
+            }
+          }
+        });
+      }
+    }, [user, gameProgress, gameId])
+  );
+
+  useEffect(() => {
+    setUnlocked(gameProgress[gameId] || []);
+  }, [gameProgress, gameId]);
+
+  const confirmExit = (onConfirm) => {    const isActive = selectedLevel !== null && result === null;
     if (isActive) {
       Alert.alert(
         'Exit Game?',
@@ -716,7 +739,16 @@ export default function PickRightIngredientScreen() {
             return AsyncStorage.setItem(key, JSON.stringify(existing));
           })
           .catch(() => {});
-        achievementsApi.unlock(ach.id || `achievement_pick_right_ingredient_${levelData.id}`, user?.user_id).catch(() => {});
+        const achId = ach.id || `achievement_pick_right_ingredient_${levelData.id}`;
+        achievementsApi.unlock(achId, uid).catch((err) => {
+          const isNetwork =
+            err instanceof TypeError ||
+            err?.message === 'Network request failed' ||
+            err?.message === 'Failed to fetch';
+          if (isNetwork) {
+            queueAchievementUnlock(uid, achId);
+          }
+        });
         setAchievementPopup(ach);
       }
     }

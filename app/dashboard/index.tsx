@@ -17,7 +17,8 @@ import { colors, spacing, radius } from '../../components/src/theme';
 import { BrandTitle } from '../../components/src/ui';
 import { useAuth } from '../../components/src/context/AuthContext';
 import { coursesApi } from '../../components/src/api/courses';
-import { gamificationApi } from '../../components/src/api/progress';
+import { studentApi } from '../../components/src/api/student';
+import { usersApi } from '../../components/src/api/users';
 
 const IMG = {
   coin:     require('../../assets/images/coin.png'),
@@ -48,21 +49,21 @@ function BottomNav({ router, activeTab }) {
     <View style={styles.bottomNav}>
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'games' && styles.navActive]}
-        onPress={() => router.push('/dashboard/game-activities')}
+        onPress={() => activeTab !== 'games' && router.replace('/dashboard/game-activities')}
       >
         <Image source={IMG.gameCtrl} style={styles.navGameImg} resizeMode="contain" />
       </TouchableOpacity>
 
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'leaderboard' && styles.navActive]}
-        onPress={() => router.push('/dashboard/leaderboard')}
+        onPress={() => activeTab !== 'leaderboard' && router.replace('/dashboard/leaderboard')}
       >
         <MaterialCommunityIcons name="podium" size={28} color={colors.brandDark} />
       </TouchableOpacity>
 
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'profile' && styles.navActive]}
-        onPress={() => router.push('/dashboard/profile')}
+        onPress={() => activeTab !== 'profile' && router.replace('/dashboard/profile')}
       >
         {profileImage ? (
           <View style={styles.navAvatarWrap}>
@@ -79,6 +80,12 @@ function BottomNav({ router, activeTab }) {
 export default function DashboardScreen() {
   const router = useRouter();
   const { user, coins, profileImage } = useAuth();
+
+  // Teachers should never see the student dashboard
+  const userRole = user?.role ?? user?.user_role ?? user?.role_name ?? '';
+  React.useEffect(() => {
+    if (userRole === 'teacher') router.replace('/dashboard/teacher');
+  }, [userRole]);
   const [leaderboard,    setLeaderboard]    = useState([]);
   const [loadingLeader,  setLoadingLeader]  = useState(true);
   const [cakeCourse,     setCakeCourse]     = useState(null);
@@ -97,47 +104,90 @@ export default function DashboardScreen() {
       .finally(() => setLoadingCourses(false));
   }, []));
 
-  // Leaderboard preview — refetches every time the dashboard comes into focus
+  // Leaderboard preview — refetches every time the dashboard comes into focus.
+  // The delayed second fetch catches recent game points that the server may still be processing.
   useFocusEffect(useCallback(() => {
-    setLoadingLeader(true);
-    gamificationApi.getLeaderboard()
-      .then((res) => {
-        const list =
-          Array.isArray(res)                    ? res :
-          Array.isArray(res?.leaderboard)       ? res.leaderboard :
-          Array.isArray(res?.data?.leaderboard) ? res.data.leaderboard :
-          Array.isArray(res?.data)              ? res.data :
-          Array.isArray(res?.students)          ? res.students :
-          Array.isArray(res?.users)             ? res.users : [];
+    let cancelled = false;
 
-        const ranked = list.map((e, i) => ({
-          ...e,
-          rank:   e.rank   ?? i + 1,
-          name:   resolveName(e),
-          points: e.points ?? e.total_points ?? e.score ?? 0,
-          color:  AVATAR_COLORS[i % AVATAR_COLORS.length],
-        }));
+    const doFetch = () => {
+      if (cancelled) return;
+      setLoadingLeader(true);
+      studentApi.getLeaderboard()
+        .then((res) => {
+          if (cancelled) return;
+          const list =
+            Array.isArray(res)                    ? res :
+            Array.isArray(res?.leaderboard)       ? res.leaderboard :
+            Array.isArray(res?.data?.leaderboard) ? res.data.leaderboard :
+            Array.isArray(res?.data)              ? res.data :
+            Array.isArray(res?.students)          ? res.students :
+            Array.isArray(res?.users)             ? res.users : [];
 
-        const myUid = user?.user_id ?? user?.id ?? user?.uid;
-        const myEntry = ranked.find(e =>
-          e.is_current_user ||
-          (e.user_id    && e.user_id    === myUid) ||
-          (e.student_id && e.student_id === myUid)
-        );
+          const activeUsers = list.filter(e => (e.total_points ?? e.points ?? e.score ?? 0) > 0);
 
-        // Show top 3 + current user if they're outside top 3
-        const preview = ranked.slice(0, 3).map(e => ({
-          ...e,
-          isMe: myEntry ? e.rank === myEntry.rank : false,
-        }));
-        if (myEntry && myEntry.rank > 3) {
-          preview.push({ ...myEntry, isMe: true });
-        }
+          const sorted = [...activeUsers].sort((a, b) => {
+            const pA = a.total_points ?? a.points ?? a.score ?? 0;
+            const pB = b.total_points ?? b.points ?? b.score ?? 0;
+            return pB - pA;
+          });
 
-        setLeaderboard(preview);
-      })
-      .catch(() => setLeaderboard([]))
-      .finally(() => setLoadingLeader(false));
+          const myUid = user?.id ?? user?.user_id ?? user?.student_id;
+
+          const ranked = sorted.map((e, i) => {
+            const userId = e.user_id ?? e.student_id ?? e.id ?? e._id;
+            return {
+              user_id: userId,
+              rank:    e.rank_position ?? e.rank ?? i + 1,
+              name:    resolveName(e),
+              points:  e.total_points ?? e.points ?? e.score ?? 0,
+              isMe:    !!e.is_current_user || (userId && myUid && String(userId) === String(myUid)),
+              color:   AVATAR_COLORS[i % AVATAR_COLORS.length],
+              avatar:  e.profile_image_url ?? e.profile_image ?? e.avatar_url ?? e.avatar ?? null,
+            };
+          });
+
+          const myEntry = ranked.find(e => e.isMe);
+          const preview = ranked.slice(0, 3);
+          if (myEntry && myEntry.rank > 3) preview.push(myEntry);
+          if (!cancelled) setLeaderboard(preview);
+
+          // Fetch all users in one request and map avatars by ID + name
+          usersApi.getAll().then((allRes) => {
+            if (cancelled) return;
+            const allUsers = Array.isArray(allRes) ? allRes
+              : Array.isArray(allRes?.data)  ? allRes.data
+              : Array.isArray(allRes?.users) ? allRes.users : [];
+
+            const byId   = {};
+            const byName = {};
+            allUsers.forEach((u) => {
+              const uid = u.user_id ?? u.student_id ?? u.id ?? u._id;
+              const avatar =
+                u.profile_image_url ?? u.profile_image ??
+                u.avatar_url        ?? u.avatar         ?? null;
+              if (!avatar) return;
+              if (uid)  byId[String(uid)] = avatar;
+              const nm = resolveName(u)?.toLowerCase?.();
+              if (nm)   byName[nm]        = avatar;
+            });
+
+            setLeaderboard(prev => prev.map((e) => {
+              if (e.avatar) return e;
+              const avatar =
+                byId[String(e.user_id)] ??
+                byName[e.name?.toLowerCase?.()] ??
+                null;
+              return avatar ? { ...e, avatar } : e;
+            }));
+          }).catch(() => {});
+        })
+        .catch(() => { if (!cancelled) setLeaderboard([]); })
+        .finally(() => { if (!cancelled) setLoadingLeader(false); });
+    };
+
+    doFetch();
+    const timer = setTimeout(doFetch, 2500);
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [user]));
 
   const firstName =
@@ -168,7 +218,7 @@ export default function DashboardScreen() {
             <Image source={IMG.coin} style={styles.coinImg} />
             <Text style={styles.coinText}>{coins}</Text>
           </View>
-          <TouchableOpacity 
+          <TouchableOpacity
             style={styles.headerBtn}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             onPress={() => router.push('/dashboard/settings')}
@@ -230,7 +280,7 @@ export default function DashboardScreen() {
         <TouchableOpacity
           style={styles.leaderCard}
           activeOpacity={0.92}
-          onPress={() => router.push('/dashboard/leaderboard')}
+          onPress={() => router.replace('/dashboard/leaderboard')}
         >
           <View style={styles.leaderHeader}>
             <Text style={styles.leaderHeading}>LEADERBOARD:</Text>
@@ -242,21 +292,21 @@ export default function DashboardScreen() {
           ) : leaderboard.length === 0 ? (
             <Text style={styles.leaderEmpty}>No rankings yet — complete a game to appear here!</Text>
           ) : (
-            leaderboard.map((entry) => {
+            leaderboard.map((entry, idx) => {
               const isMe  = !!entry.isMe;
               const isTop3 = entry.rank <= 3;
               return (
                 <View
-                  key={entry.rank}
+                  key={entry.user_id || `rank-${entry.rank}-${idx}`}
                   style={[styles.leaderRow, isMe && styles.currentUserRow]}
                 >
                   <View style={styles.leaderLeft}>
                     <Text style={styles.rankText}>
                       {isTop3 ? MEDAL[entry.rank] : entry.rank}
                     </Text>
-                    {isMe && profileImage ? (
-                      <View style={[styles.avatar, { borderWidth: 2, borderColor: colors.brand }]}>
-                        <Image source={{ uri: profileImage }} style={{ width: '100%', height: '100%', borderRadius: 19 }} />
+                    {(isMe ? (profileImage || entry.avatar) : entry.avatar) ? (
+                      <View style={[styles.avatar, { borderWidth: isMe ? 2 : 1.5, borderColor: isMe ? colors.brand : colors.border }]}>
+                        <Image source={{ uri: isMe ? (profileImage || entry.avatar) : entry.avatar }} style={{ width: '100%', height: '100%', borderRadius: 19 }} />
                       </View>
                     ) : (
                       <View style={[styles.avatar, { backgroundColor: isMe ? colors.brandLight : entry.color }]}>

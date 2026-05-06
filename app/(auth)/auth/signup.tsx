@@ -69,7 +69,7 @@ export default function SignupScreen() {
       lastname:  form.lastName,
       email:     form.email,
       password:  form.password,
-      role,
+      role: role.toLowerCase(),
     };
 
     try {

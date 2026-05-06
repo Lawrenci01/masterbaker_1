@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -14,10 +14,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { colors, spacing, radius } from '../../../components/src/theme';
 import { useAuth } from '../../../components/src/context/AuthContext';
+import { useFocusEffect } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const getUserId = (u) => u?.id ?? u?.user_id ?? u?.student_id ?? u?.uid ?? null;
+const progressKey = (uid) => `gameProgress_${uid}`;
 
 const IMG = {
-  coin:     require('../../../assets/images/coin.png'),
-  gameCtrl: require('../../../assets/images/game-controller.png'),
+  coin:           require('../../../assets/images/coin.png'),
+  gameCtrl:       require('../../../assets/images/game-controller.png'),
+  spotDiff:       require('../../../assets/images/gameicons/spotthediff.png'),
+  timeAttack:     require('../../../assets/images/gameicons/timeattack.png'),
+  sequentialBake: require('../../../assets/images/gameicons/sequentialbking.png'),
+  pickRightIng:   require('../../../assets/images/gameicons/pickrightingredient.png'),
 };
 
 const GAME_ID = 'games_list';
@@ -27,7 +36,7 @@ const GAMES = [
     id: 'pick-right-ingredient',
     key: 'pick_right_ingredient',
     label: 'Pick the Right Ingredient',
-    icon: '🥚',
+    image: IMG.pickRightIng,
     desc: 'Choose the correct ingredients for each pastry',
     pts: 100,
   },
@@ -35,7 +44,7 @@ const GAMES = [
     id: 'sequential-baking',
     key: 'sequential_baking',
     label: 'Sequential Baking',
-    icon: '📋',
+    image: IMG.sequentialBake,
     desc: 'Arrange the baking steps in the right order',
     pts: 100,
   },
@@ -43,7 +52,7 @@ const GAMES = [
     id: 'spot-difference',
     key: 'spot_difference',
     label: 'Spot the Difference',
-    icon: '🔍',
+    image: IMG.spotDiff,
     desc: 'Find what changed between two pastry images',
     pts: 50,
   },
@@ -55,19 +64,19 @@ function BottomNav({ router, activeTab }) {
     <View style={styles.bottomNav}>
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'games' && styles.navActive]}
-        onPress={() => router.push('/dashboard/game-activities')}
+        onPress={() => activeTab !== 'games' && router.replace('/dashboard/game-activities')}
       >
         <Image source={IMG.gameCtrl} style={styles.navGameImg} resizeMode="contain" />
       </TouchableOpacity>
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'leaderboard' && styles.navActive]}
-        onPress={() => router.push('/dashboard/leaderboard')}
+        onPress={() => activeTab !== 'leaderboard' && router.replace('/dashboard/leaderboard')}
       >
         <MaterialCommunityIcons name="podium" size={28} color={colors.brandDark} />
       </TouchableOpacity>
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'profile' && styles.navActive]}
-        onPress={() => router.push('/dashboard/profile')}
+        onPress={() => activeTab !== 'profile' && router.replace('/dashboard/profile')}
       >
         {profileImage ? (
           <View style={styles.navAvatarWrap}>
@@ -84,9 +93,32 @@ function BottomNav({ router, activeTab }) {
 export default function GamesListScreen() {
   const router = useRouter();
   const { courseId, path } = useLocalSearchParams();
-  const { coins, gameProgress } = useAuth();
+  const { user, coins, gameProgress, setGameProgress } = useAuth();
+  const [unlocked, setUnlocked] = useState(gameProgress[GAME_ID] || []);
 
-  const unlocked  = gameProgress[GAME_ID] || [];
+  useFocusEffect(
+    useCallback(() => {
+      const uid = getUserId(user);
+      if (uid) {
+        AsyncStorage.getItem(progressKey(uid)).then((stored) => {
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            const list = parsed[GAME_ID] || [];
+            setUnlocked(list);
+            // Sync context if local is newer
+            if (JSON.stringify(parsed) !== JSON.stringify(gameProgress)) {
+              setGameProgress(parsed);
+            }
+          }
+        });
+      }
+    }, [user, gameProgress])
+  );
+
+  useEffect(() => {
+    setUnlocked(gameProgress[GAME_ID] || []);
+  }, [gameProgress]);
+
   const pathLabel = path === 'pie' ? '🥧 Pie Path' : '🎂 Cake Path';
   const pathSuffix = path === 'pie' ? '_pie' : '_cake';
 
@@ -116,7 +148,7 @@ export default function GamesListScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={() => router.back()}
+          onPress={() => router.canGoBack() ? router.back() : router.replace('/dashboard/game-activities')}
           style={styles.headerBtn}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
@@ -158,7 +190,7 @@ export default function GamesListScreen() {
               onPress={() => goToGame(game, isUnlocked)}
             >
               <View style={[styles.iconSquare, !isUnlocked && styles.iconSquareLocked]}>
-                <Text style={styles.iconEmoji}>{game.icon}</Text>
+                <Image source={game.image} style={styles.gameIconImg} resizeMode="contain" />
               </View>
               <View style={styles.gameInfo}>
                 <Text style={[styles.gameLabel, !isUnlocked && { color: colors.textMuted }]}>
@@ -178,7 +210,7 @@ export default function GamesListScreen() {
           style={styles.timeAttackBtn}
           onPress={() => goToGame(GAMES[0], true, true)}
         >
-          <Ionicons name="timer-outline" size={22} color={colors.brandDark} />
+          <Image source={IMG.timeAttack} style={{ width: 28, height: 28 }} resizeMode="contain" />
           <View>
             <Text style={styles.timeAttackText}>TIME ATTACK</Text>
             <Text style={styles.timeAttackSub}>+50% bonus pts if completed in time</Text>
@@ -242,7 +274,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md, justifyContent: 'center', alignItems: 'center',
   },
   iconSquareLocked: { backgroundColor: '#C4B0A0' },
-  iconEmoji: { fontSize: 28 },
+  gameIconImg: { width: 44, height: 44 },
   gameInfo: { flex: 1, gap: 2 },
   gameLabel: { fontSize: 15, fontWeight: '800', color: colors.text },
   gameDesc:  { fontSize: 12, color: colors.textMuted, lineHeight: 17 },

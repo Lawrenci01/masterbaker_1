@@ -1,10 +1,11 @@
 // @ts-nocheck
-import { Stack, Redirect } from 'expo-router';
+import { Stack, Redirect, useSegments } from 'expo-router';
 import { View, ActivityIndicator } from 'react-native';
 import { useAuth } from '../../components/src/context/AuthContext';
 
 export default function DashboardLayout() {
   const { user, loading } = useAuth();
+  const segments = useSegments();
 
   if (loading) {
     return (
@@ -15,6 +16,14 @@ export default function DashboardLayout() {
   }
 
   if (!user) return <Redirect href="/auth/login" />;
+
+  // Redirect teachers away from student-only routes (index, game-activities, leaderboard, video-lesson)
+  const role = user?.role ?? user?.user_role ?? user?.role_name ?? '';
+  const currentScreen = segments[segments.length - 1];
+  const studentOnlyScreens = ['index', 'game-activities', 'leaderboard', 'video-lesson'];
+  if (role === 'teacher' && studentOnlyScreens.includes(currentScreen)) {
+    return <Redirect href="/dashboard/teacher" />;
+  }
 
   return (
     <Stack screenOptions={{ headerShown: false }}>

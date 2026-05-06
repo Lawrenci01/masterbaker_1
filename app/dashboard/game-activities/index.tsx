@@ -36,21 +36,21 @@ function BottomNav({ router, activeTab }) {
     <View style={styles.bottomNav}>
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'games' && styles.navActive]}
-        onPress={() => router.push('/dashboard/game-activities')}
+        onPress={() => activeTab !== 'games' && router.replace('/dashboard/game-activities')}
       >
         <Image source={IMG.gameCtrl} style={styles.navGameImg} resizeMode="contain" />
       </TouchableOpacity>
 
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'leaderboard' && styles.navActive]}
-        onPress={() => router.push('/dashboard/leaderboard')}
+        onPress={() => activeTab !== 'leaderboard' && router.replace('/dashboard/leaderboard')}
       >
         <MaterialCommunityIcons name="podium" size={28} color={colors.brandDark} />
       </TouchableOpacity>
 
       <TouchableOpacity
         style={[styles.navItem, activeTab === 'profile' && styles.navActive]}
-        onPress={() => router.push('/dashboard/profile')}
+        onPress={() => activeTab !== 'profile' && router.replace('/dashboard/profile')}
       >
         {profileImage ? (
           <View style={styles.navAvatarWrap}>
@@ -113,17 +113,27 @@ export default function GameActivitiesScreen() {
         AsyncStorage.getItem(achKey(uid)),
       ]).then(([apiRes, localRes]) => {
         const apiList = apiRes.status === 'fulfilled'
-          ? (Array.isArray(apiRes.value) ? apiRes.value : (apiRes.value?.data ?? []))
+          ? (Array.isArray(apiRes.value) 
+              ? apiRes.value 
+              : (apiRes.value?.achievements ?? apiRes.value?.data ?? apiRes.value?.student_achievements ?? []))
           : [];
         const localList = localRes.status === 'fulfilled' && localRes.value
           ? JSON.parse(localRes.value)
           : [];
 
-        // Merge: local list is source of truth for count; API list fills in any server-only ones
+        // Merge: local list is source of truth for counts; API fills in server-only ones
         const merged = [...localList];
         for (const a of apiList) {
-          if (!merged.find((m) => m.id === a.id)) merged.push({ ...a, count: 1 });
+          const aid = a.id ?? a.achievement_id ?? a.slug;
+          if (aid && !merged.find((m) => (m.id ?? m.achievement_id) === aid)) {
+            merged.push({ ...a, id: aid, count: a.count ?? 1 });
+          }
         }
+        
+        if (uid && merged.length > localList.length) {
+          AsyncStorage.setItem(achKey(uid), JSON.stringify(merged)).catch(() => {});
+        }
+        
         setAchievements(merged);
       }).finally(() => setLoadingAch(false));
     }, [user])
@@ -138,7 +148,7 @@ export default function GameActivitiesScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity 
-          onPress={() => router.back()} 
+          onPress={() => router.replace('/dashboard')}
           style={styles.headerBtn}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
